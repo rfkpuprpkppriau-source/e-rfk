@@ -172,7 +172,7 @@ function uraiDpa(hal) {
 }
 
 /* ===== Laporan RFK per unit: rekapitulasi dan rincian 25 kolom ===== */
-const DINAS_LENGKAP = 'DINAS PEKERJAAN UMUM, PENATAAN RUANG, PERUMAHAN, KAWASAN PERMUKIMAN DAN PERTANAHAN', RFK_VERSI = '2.0.3';
+const DINAS_LENGKAP = 'DINAS PEKERJAAN UMUM, PENATAAN RUANG, PERUMAHAN, KAWASAN PERMUKIMAN DAN PERTANAHAN', RFK_VERSI = '2.0.4';
 const tglLengkap = (t) => (t ? `${+t.slice(8, 10)} ${BULAN[+t.slice(5, 7) - 1]} ${t.slice(0, 4)}` : '');
 /** Dokumen kontrak satu rincian: baris pertama = dokumen terbaru (membawa nilai dan pembayaran), di bawahnya addendum lama dan kontrak awal. */
 function rfkKontrak(p, idRincian) {
@@ -292,7 +292,8 @@ async function bukuRfk(M) {
   JD.forEach((v, i) => { gabung(S1, `B${i + 1}:AC${i + 1}`, v, F(i ? 12 : 15, 1), AL('center', true)); S1.getRow(i + 1).height = i ? 18.75 : 22.5; });
   gabung(S1, 'B5:F5', 'TAHAP ANGGARAN', F(10, 1), AL('center'), null, bawah); gabung(S1, 'G5:AC5', tahap, F(11, 1), AL('center'), null, bawah); if (M.draft) gabung(S1, 'B6:AC6', RFK_TANDA, F(12, 1, 'FFB3261E'), AL('center'));
   const kotak = (y, daftar, w) => { daftar.forEach(([a, z, n, v, fmt]) => { gabung(S1, `${a}${y}:${z}${y}`, n, F(11, 1), AL('center'), null, { top: tepi }); gabung(S1, `${a}${y + 1}:${z}${y + 1}`, v, F(16, 1), AL('center'), w, bawah, fmt); }); [y, y + 1].forEach((q) => { S1.getRow(q).height = 20.25; }); };
-  kotak(7, [['B', 'I', 'PROGRAM', M.n[0]], ['J', 'Q', 'KEGIATAN', M.n[1]], ['R', 'AC', 'SUBKEGIATAN', M.n[2]]]);
+  const noR = `'REKAP RFK'!$A$7:$A$${Math.max(7, 5 + M.rekap.length)}`, tk = (n) => `COUNTIF(${noR},"${Array(n).fill('*').join('.')}")`;   // nomor rekap: 1 = program, 1.1 = kegiatan, 1.1.1 = subkegiatan
+  kotak(7, [['B', 'I', 'PROGRAM', rumus(`COUNTA(${noR})-${tk(2)}`, M.n[0])], ['J', 'Q', 'KEGIATAN', rumus(`${tk(2)}-${tk(3)}`, M.n[1])], ['R', 'AC', 'SUBKEGIATAN', rumus(tk(3), M.n[2])]]);
   kotak(10, [['B', 'H', 'PAGU BIDANG/UPT (Rp)', rumus(jml('H', prog), t.pagu / 100), RP], ['I', 'N', 'TARGET KEUANGAN (Rp)', rumus(jml('R', prog), t.target / 100), RP], ['O', 'R', 'REALISASI KEUANGAN (Rp)', rumus(jml('T', prog), t.real / 100), RP], ['S', 'W', 'TARGET FISIK (%)', rumus(`IFERROR(${jml('R', prog)}/${jml('H', prog)}*100,0)`, rfkBagi(t.target, t.pagu)), PC], ['X', 'AC', 'REALISASI FISIK (%)', rumus(`IFERROR(${jml('AK', prog)}/${jml('AD', prog)}*100,0)`, t.fisik), PC]], RFK_WARNA.sub);
   const kepala = [['B14:B16', 'NO'], ['C14:C16', 'NOMOR\nREKENING'], ['D14:G16', 'NAMA PROGRAM / KEGIATAN / SUBKEGIATAN\nDAN PERINCIAN SUBKEGIATAN'], ['H14:H16', `PAGU\n${tahap}\n(Rp)`], ['I14:I16', 'BOBOT\n(%)'], ['J14:K14', 'TARGET KINERJA'], ['L14:M14', 'PENGADAAN\nBARANG / JASA'], ['N14:Q14', 'DATA KONTRAK'], ['R14:Z14', 'PROGRES KUMULATIF'], ['AA14:AB14', 'CAPAIAN KINERJA'], ['AC14:AC16', 'JUSTIFIKASI'], ['AD14:AK14', 'DASAR PERHITUNGAN KONTRAK DAN FISIK'],
     ['J15:J16', 'Volume'], ['K15:K16', 'Satuan'], ['L15:L16', 'METODE\nT / PL / EP'], ['M15:M16', 'TAHAP\nPD / PP / SP / K'], ['N15:N16', 'NILAI KONTRAK /\nADDENDUM (Rp)'], ['O15:O16', 'NOMOR DAN TANGGAL\nKONTRAK / ADDENDUM'], ['P15:P16', 'PENYEDIA JASA'], ['Q15:Q16', 'MASA KONTRAK'], ['R15:S15', 'TARGET KEUANGAN'], ['T15:V15', 'REALISASI KEUANGAN'], ['W15:Z15', 'PERSENTASE FISIK (%)'], ['AA15:AA16', 'Volume'], ['AB15:AB16', 'Satuan'], ['AD15:AD16', 'BASIS AKTIF\n(Rp)'], ['AE15:AE16', 'SISA TENDER\n(Rp)'], ['AF15:AG15', 'REALISASI KEUANGAN\nTERHADAP BASIS'], ['AH15:AI15', 'TARGET FISIK /\nKEUANGAN'], ['AJ15:AK15', 'REALISASI FISIK\nTERHADAP BASIS'],
@@ -344,7 +345,7 @@ async function bukuRfk(M) {
   /* --- VALIDASI --- */
   [31.38, 35.13, 18.25, 45.13, 18.25, 18.25, 17, 16, 13.25, 20].forEach((w, i) => { V.getColumn(i + 1).width = w; }); gabung(V, 'A1:J1', 'VALIDASI DETAIL RFK', F(14, 1), AL('center', true, 'top'), '92CDDC', KT);
   const a0 = 21, z0 = a0 + M.sub.length - 1, k = S.konteks, SJ = M.sub.reduce((a, x) => a + Hitung.sen(x.b.sj), 0), gd = (c) => jml(D0 + c, prog);
-  [['Status laporan saat ekspor', M.draft ? 'PRATINJAU_DRAFT_DPA' : 'DATA_TERKINI'], ['Catatan pemeriksaan', M.catatan.join('\n') || 'VALID'], ['Tanggal laporan', new Date(k.tanggal + 'T00:00:00Z'), 'yyyy-mm-dd'], ['Bidang/UPT', M.unit], ['Jumlah subkegiatan aktif', M.sub.length], ['SPJ Fungsional', rumus(`SUM(E${a0}:E${z0})`, SJ / 100), RP], ['Total realisasi detail', rumus(gd('T'), t.real / 100), RP], ['Selisih', rumus('B7-B8', (SJ - t.real) / 100), RP], ['Basis kontrak aktif', rumus(gd('N'), t.kontrak / 100), RP], ['Basis fisik aktif', rumus(gd('AD'), t.basis / 100), RP], ['Target fisik (%)', rumus(`IFERROR(${gd('R')}/${gd('H')}*100,0)`, rfkBagi(t.target, t.pagu)), PC], ['Realisasi fisik (%)', rumus(`IFERROR(${gd('AK')}/${gd('AD')}*100,0)`, t.fisik), PC], ['Sumber data', M.draft ? 'Draft DPA yang belum dipublikasikan' : 'RFK Detail tersimpan terakhir'], ['Sumber keuangan', `Anggaran Kas s.d. ${namaBulan(k.bulan)} dan SPJ Fungsional ${tglLengkap(k.posisiSpjf) || '(belum diimpor)'}`], ['Versi modul', 'E-RFK Detail ' + RFK_VERSI], ['Tahap anggaran', tahap],
+  [['Status laporan saat ekspor', M.draft ? 'PRATINJAU_DRAFT_DPA' : 'DATA_TERKINI'], ['Catatan pemeriksaan', M.catatan.join('\n') || 'VALID'], ['Tanggal laporan', new Date(k.tanggal + 'T00:00:00Z'), 'yyyy-mm-dd'], ['Bidang/UPT', M.unit], ['Jumlah subkegiatan aktif', rumus(`COUNTA(C${a0}:C${z0})`, M.sub.length)], ['SPJ Fungsional', rumus(`SUM(E${a0}:E${z0})`, SJ / 100), RP], ['Total realisasi detail', rumus(gd('T'), t.real / 100), RP], ['Selisih', rumus('B7-B8', (SJ - t.real) / 100), RP], ['Basis kontrak aktif', rumus(gd('N'), t.kontrak / 100), RP], ['Basis fisik aktif', rumus(gd('AD'), t.basis / 100), RP], ['Target fisik (%)', rumus(`IFERROR(${gd('R')}/${gd('H')}*100,0)`, rfkBagi(t.target, t.pagu)), PC], ['Realisasi fisik (%)', rumus(`IFERROR(${gd('AK')}/${gd('AD')}*100,0)`, t.fisik), PC], ['Sumber data', M.draft ? 'Draft DPA yang belum dipublikasikan' : 'RFK Detail tersimpan terakhir'], ['Sumber keuangan', `Anggaran Kas s.d. ${namaBulan(k.bulan)} dan SPJ Fungsional ${tglLengkap(k.posisiSpjf) || '(belum diimpor)'}`], ['Versi modul', 'E-RFK Detail ' + RFK_VERSI], ['Tahap anggaran', tahap],
     ['Catatan', 'Isi manual hanya sel krem pada DETAIL RFK: N nilai kontrak, R target keuangan, T realisasi keuangan, X realisasi fisik, AA volume. Kolom lain memakai rumus. Bila item memiliki kontrak, isi N dan T pada baris kontrak di bawah item. Tidak ada kolom tersembunyi. Untuk baris baru, salin baris sejenis lalu masukkan ke rumus SUM induknya. Mengubah Excel tidak mengubah data portal.']
   ].forEach(([n, v, fmt], i) => { tulis(V, 'A' + (i + 2), n, F(11, 1), AL('left', true, 'top'), null, KT); tulis(V, 'B' + (i + 2), v, F(11, 0), AL('left', true, 'top'), null, KT, fmt); const b = Math.max(baris(n, 34), String(v).split('\n').reduce((a, q) => a + baris(q, 38), 0)); V.getRow(i + 2).height = Math.min(400, 4 + 14 * (typeof v === 'string' ? b : 1)); });
   ['PROGRAM', 'KEGIATAN', 'KODE SUBKEGIATAN', 'NAMA SUBKEGIATAN', 'SPJ FUNGSIONAL', 'ALOKASI PEKERJAAN', 'SELISIH SPJ', 'STATUS', 'VALIDASI', 'KESESUAIAN'].forEach((n, i) => tulis(V, kolomHuruf(i) + 20, n, F(11, 1), AL('center', true), '92CDDC', KT)); V.getRow(20).height = 20;
@@ -356,24 +357,84 @@ async function bukuRfk(M) {
 }
 async function rfkKeExcel(M) { await unduhBuku(await bukuRfk(M), rfkNama(M)); }
 
-/* ===== Ekspor tabel umum ===== */
-const FMT = { rp: '#,##0.00', pct: '0.00%', n2: '0.00' };
-async function eksporExcel(nama, lembar, konteks) {
-  const X = await muatExcel(), wb = new X.Workbook(), k = konteks || S.konteks;
-  lembar.forEach((L) => {
-    const s = wb.addWorksheet(L.nama.slice(0, 31), { views: [{ state: 'frozen', ySplit: 4 }], pageSetup: { orientation: 'landscape', paperSize: 9, fitToPage: true, fitToHeight: 0 } }), n = L.kolom.length, w = L.baris.length;
-    s.getCell('A1').value = L.judul; s.getCell('A1').font = { bold: true, size: 14, color: { argb: 'FF1B365D' } }; s.getCell('A2').value = `Tahun ${k.tahun} · ${k.revisi ? k.revisi.label : ''} · RAK s.d. ${namaBulan(k.bulan)} · SPJF ${tgl(k.posisiSpjf)}`;
-    L.kolom.forEach((c, j) => { const x = s.getCell(4, j + 1); x.value = c[0]; x.font = { bold: true, color: { argb: 'FFFFFFFF' } }; x.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1B365D' } }; x.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true }; s.getColumn(j + 1).width = c[2] || 16; });
-    const tulis = (r, b, tot) => L.kolom.forEach((c, j) => { const x = s.getCell(r, j + 1); let v; try { v = tot && !j ? L.total[0] : c[1](b); } catch (e) { v = null; } const H = kolomHuruf(j); x.value = tot && c[4] && w && typeof v === 'number' ? { formula: `SUM(${H}5:${H}${4 + w})`, result: v } : v ?? null; if (FMT[c[3]]) x.numFmt = FMT[c[3]]; else x.alignment = { wrapText: true, vertical: 'top' }; x.border = { bottom: { style: 'thin', color: { argb: 'FFD8DEE8' } } }; if (tot) { x.font = { bold: true }; x.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEEF1F5' } }; } });
-    L.baris.forEach((b, i) => tulis(5 + i, b)); if (L.total) tulis(5 + w, L.total[1], true); s.autoFilter = { from: { row: 4, column: 1 }, to: { row: 4 + w, column: n } };
-  }); await unduhBuku(wb, nama);
+/* ===== Laporan RFK manual (Excel "MONEV") menjadi isian Operator ===== */
+const BLN3 = ['jan', 'feb', 'mar', 'apr', 'mei', 'jun', 'jul', 'agu', 'sep', 'okt', 'nov', 'des'], BLN3_LAIN = { may: 5, agt: 8, ags: 8, aug: 8, oct: 10, nop: 11, dec: 12 }, bulanTeks = (t) => { const k = t.slice(0, 3).toLowerCase(); return BLN3.indexOf(k) + 1 || BLN3_LAIN[k] || 0; };
+const isoTgl = (d, m, y) => { const t = new Date(Date.UTC(y, m - 1, d)); return m && t.getUTCMonth() === m - 1 && t.getUTCDate() === +d ? t.toISOString().slice(0, 10) : ''; };
+/** Semua tanggal dalam teks: "19 Mei", "31Oktober 2024". Tahun kosong bila tidak ditulis. */
+const cariTgl = (s) => [...String(s).matchAll(/(\d{1,2})\s*([A-Za-z]{3,})\.?\s*(\d{4})?/g)].filter((m) => bulanTeks(m[2])).map((m) => ({ d: +m[1], m: bulanTeks(m[2]), y: +m[3] || 0, i: m.index }));
+function dokManual(s) { // "645/PUPRPKPP/... Tanggal 09 Juni 2026" → nomor dan tanggal
+  const t = rapi(s), g = cariTgl(t).filter((x) => x.y).pop(), n = rapi((g ? t.slice(0, g.i) : t).replace(/[\s,/]*(tanggal|tgl)\.?\s*:?\s*$/i, '')); return { nomor: n.slice(0, 120), tanggal: g ? isoTgl(g.d, g.m, g.y) : '' };
 }
-async function eksporPdf(nama, judul, kolom, baris, total) {
-  await pustaka('jspdf.umd.min.js'); await pustaka('jspdf.plugin.autotable.min.js'); const D = new window.jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' }), k = S.konteks;
-  const f = (c, b) => { let v; try { v = c[1](b); } catch (e) { v = null; } return !ada(v) ? '-' : c[3] === 'rp' ? nf2.format(v) : c[3] === 'pct' ? nf2.format(v * 100) + '%' : c[3] === 'n2' ? nf2.format(v) : String(v); };
-  D.setFont('helvetica', 'bold').setFontSize(13).setTextColor(27, 54, 93).text(judul, 10, 12); D.setFont('helvetica', 'normal').setFontSize(8).setTextColor(90).text(`Tahun ${k.tahun} | ${k.revisi.label} | RAK s.d. ${namaBulan(k.bulan)} | SPJF ${tgl(k.posisiSpjf)}`, 10, 17);
-  D.autoTable({ startY: 21, margin: { left: 8, right: 8, bottom: 12 }, head: [kolom.map((c) => c[0])], body: baris.map((b) => kolom.map((c) => f(c, b))), foot: total ? [kolom.map((c, i) => (i ? f(c, total) : 'Total'))] : [], showFoot: 'lastPage', styles: { fontSize: 6, cellPadding: 1.1, overflow: 'linebreak' }, headStyles: { fillColor: [27, 54, 93], halign: 'center' }, footStyles: { fillColor: [238, 241, 245], textColor: 30 }, columnStyles: Object.fromEntries(kolom.map((c, i) => [i, c[3] ? { halign: 'right', ...(c[3] === 'rp' ? { cellWidth: 25 } : {}) } : {}])) });
-  const n = D.getNumberOfPages(); for (let i = 1; i <= n; i++) { D.setPage(i).setFontSize(7).setTextColor(120).text(`Halaman ${i} dari ${n}`, 287, 205, { align: 'right' }); } D.save(nama + '.pdf');
+function masaManual(s) { const g = cariTgl(s); if (g.length < 2) return { mulai: '', selesai: '' }; const [a, b] = [g[0], g[g.length - 1]], y = b.y || a.y; if (!y) return { mulai: '', selesai: '' }; return { mulai: isoTgl(a.d, a.m, a.y || (a.m > b.m ? y - 1 : y)), selesai: isoTgl(b.d, b.m, b.y || y) }; }
+const MANUAL_KOL = { rek: /^nomor rekening/, pagu: /^pagu/, vol: /target kinerja.*volume/, sat: /target kinerja.*satuan/, metode: /metode pengadaan/, tahap: /tahap pengadaan/, nk: /nilai kontrak/, dok: /nomor.*tanggal.*kontrak/, pen: /penyedia/, masa: /masa/, target: /target keuangan.*\(rp/, real: /realisasi keuangan.*\(rp/, fisik: /persentase fisik.*realisasi/, ket: /justifikasi/ };
+/** Baca lembar laporan manual. Baris yang pagunya diketik (bukan rumus) adalah rincian; baris tanpa nama di bawahnya adalah dokumen kontrak yang lebih lama. */
+async function bacaManual(file) {
+  const X = await muatExcel(), wb = new X.Workbook(); try { await wb.xlsx.load(await file.arrayBuffer()); } catch (e) { throw new Error('Berkas Excel tidak dapat dibuka. Simpan ulang sebagai .xlsx lalu coba lagi.'); }
+  for (const s of wb.worksheets) {
+    if (s.state === 'veryHidden') continue; const sel = (i, j) => isiSel(s.getRow(i).getCell(j).value), W = Math.min(s.columnCount, 60); let k0 = 0;
+    for (let i = 1; i <= Math.min(40, s.rowCount) && !k0; i++) for (let j = 1; j <= W; j++) if (/^nomor rekening/i.test(rapi(sel(i, j)))) { k0 = i; break; }
+    if (!k0) continue; const J = [], kol = {};
+    for (let j = 1; j <= W; j++) J[j] = [...new Set([0, 1, 2].map((n) => rapi(sel(k0 + n, j)).toLowerCase()).filter(Boolean))].join(' ');
+    Object.entries(MANUAL_KOL).forEach(([k, r]) => { const j = J.findIndex((t) => t && r.test(t)); if (j > 0) kol[k] = j; }); const nm = J.findIndex((t) => /^nama program/.test(t || ''));
+    if (nm < 0 || !['rek', 'pagu', 'real', 'fisik', 'nk', 'dok'].every((k) => kol[k])) continue;
+    const kepala = Array.from({ length: k0 - 1 }, (_, i) => { for (let j = 1; j <= W; j++) { const t = rapi(sel(i + 1, j)); if (/status/i.test(t)) return t; } return ''; }).find(Boolean) || '', tk = cariTgl(kepala).filter((x) => x.y).pop();
+    const hasil = { lembar: s.name, posisi: tk ? isoTgl(tk.d, tk.m, tk.y) : '', sub: [] }, B = []; let rumus = 0;
+    for (let i = k0 + 3; i <= s.rowCount; i++) { const r = s.getRow(i); if (!r.hasValues) continue; const c = r.getCell(kol.pagu), o = { i, ketik: typeof c.value === 'number' }; if (c.formula) rumus++; Object.keys(kol).forEach((k) => { o[k] = isiSel(r.getCell(kol[k]).value); }); for (let j = nm; j < kol.pagu && !o.nama; j++) { const t = String(sel(i, j) || '').trim(); if (t && t !== rapi(o.rek)) { o.nama = t; o.d = j; } } B.push(o); }
+    let sub = null, daun = null, atas = [], rek = '';
+    B.forEach((o) => {
+      const k = rapi(o.rek).replace(/\s/g, '').replace(/\.+$/, ''), nama = rapi(String(o.nama || '').split(/sumber dana|spesifikasi/i)[0]).replace(/^'/, '');
+      if (/^\d\.\d\d(\.|$)/.test(k)) { daun = null; atas = []; rek = ''; sub = /^\d\.\d\d\.\d\d\.\d\.\d\d\.\d+$/.test(k) ? { kode: k, nama, pagu: uangBaca(o.pagu) || 0, daun: [] } : null; if (sub) hasil.sub.push(sub); return; }
+      if (!sub) return; if (/^\d\.\d(\.|$)/.test(k)) rek = k;
+      if (nama && uangBaca(o.pagu) !== null) {
+        atas = atas.filter((x) => x.d < o.d); const isi = rumus ? o.ketik : !!rapi(o.sat); daun = null;
+        if (isi) { const n = (v) => uangBaca(v) || 0; daun = { baris: o.i, rek, nama, induk: atas.length ? atas[atas.length - 1].nama : '', pagu: n(o.pagu), target: n(o.target), real: n(o.real), fisik: Number(o.fisik) || 0, catatan: rapi(o.ket).slice(0, 1000), metode: rapi(o.metode).replace(/^-$/, ''), tahap: rapi(o.tahap).toUpperCase(), penyedia: rapi(o.pen).slice(0, 200), masa: masaManual(o.masa), dok: [] }; sub.daun.push(daun); }
+        atas.push({ d: o.d, nama });
+      }
+      if (daun && (rapi(o.dok) || uangBaca(o.nk) > 0)) daun.dok.push({ ...dokManual(o.dok), nilai: uangBaca(o.nk) });
+    });
+    if (hasil.sub.some((x) => x.daun.length)) return hasil;
+  }
+  throw new Error('Tabel laporan RFK manual tidak ditemukan. Berkas harus memuat kolom Nomor Rekening, Pagu, Nilai Kontrak, dan Realisasi Keuangan.');
+}
+const miripTeks = (a, b) => { const P = (s) => { const t = kunciTeks(s), m = new Map(); for (let i = 0; i < t.length - 1; i++) { const g = t.slice(i, i + 2); m.set(g, (m.get(g) || 0) + 1); } return [m, Math.max(1, t.length - 1)]; }, [x, n] = P(a), [y, w] = P(b); if (!a || !b) return 0; let s = 0; x.forEach((v, k) => { s += Math.min(v, y.get(k) || 0); }); return 2 * s / (n + w); };
+/** Subkegiatan portal yang cocok: program dan kegiatan sama, lalu nama, kode, dan pagu paling dekat. */
+function subManual(x, daftar) {
+  const pot = (k) => k.split('.'), a = pot(x.kode); let pilih = null, maks = 1.1;
+  daftar.forEach((b) => { const c = pot(b.k); if (a.slice(0, 5).join('.') !== c.slice(0, 5).join('.')) return; const n = miripTeks(x.nama, b.n), s = n + (+a[5] === +c[5] ? 0.3 : 0) + (Hitung.sen(b.p) === Hitung.sen(x.pagu) ? 0.5 : 0); if (n > 0.6 && s > maks) { maks = s; pilih = b; } }); return pilih;
+}
+/** Bagi nilai menurut bobot tanpa selisih pembulatan sen. */
+const bagiNilai = (n, bobot) => { const P = bobot.reduce((a, x) => a + x, 0), s = Hitung.sen(n); let k = 0, lalu = 0; return bobot.map((x, i) => { k += x; const kini = i === bobot.length - 1 ? s : P ? Math.round(s * k / P) : 0, v = kini - lalu; lalu = kini; return v / 100; }); };
+/** Pasangkan rincian manual ke baris isian DPA lalu susun isian, kontrak, dan alokasi untuk satu subkegiatan. */
+function isianManual(x, b, p, kontrakAda) {
+  const T = Hitung.susun(p.rincian), anak = {}, calon = [], catatan = [], pakai = new Set(), milik = new Map(), id = (h) => h + uid().replace(/-/g, '').slice(0, 16), S0 = Hitung.sen; p.rincian.forEach((r) => { (anak[r.induk || ''] = anak[r.induk || ''] || []).push(r); });
+  const daunDi = (r) => (T.daun.some((d) => d.r === r) ? [r] : (anak[r.id] || []).flatMap(daunDi)), naik = (r) => { const q = T.peta[r.induk]; return q && q.tingkat !== 'rekening' ? [q.uraian] : []; };
+  T.urut.forEach((d) => { if (!d.isi) return calon.push({ r: d.r, ds: daunDi(d.r), nama: [d.r.uraian], atas: 1 }); (function jalan(r) { calon.push({ r, ds: [d.r], nama: [...naik(r), r.uraian] }); (anak[r.id] || []).forEach(jalan); })(d.r); });
+  const isi = x.daun.filter((m) => m.pagu || m.real || m.target || m.dok.length), pasang = [];
+  isi.forEach((m, i) => calon.forEach((c, j) => { const n = Math.max(...[m.nama, m.induk].filter(Boolean).map((t) => Math.max(...c.nama.map((u) => miripTeks(t, u.replace(/\s*\([^()]*\)$/, ''))))), 0), sama = S0(c.r.pagu) === S0(m.pagu); if (sama ? n > 0.45 : n > 0.85 && !c.atas) pasang.push({ i, j, s: n + (sama ? 1 : 0) - (c.atas ? 0.02 : 0) }); }));
+  pasang.sort((q, w) => w.s - q.s || q.i - w.i).forEach(({ i, j }) => { if (milik.has(i) || pakai.has(calon[j].r.id)) return; const c = calon[j]; milik.set(i, c); for (let r = c.r; r; r = T.peta[r.induk]) pakai.add(r.id); (function turun(q) { (anak[q.id] || []).forEach((w) => { pakai.add(w.id); turun(w); }); })(c.r); });
+  const isian = {}, alokasi = [], kontrak = [], per = new Map();
+  isi.forEach((m, i) => {
+    const c = milik.get(i); if (!c) return catatan.push(`Baris ${m.baris} "${m.nama}" (${rp(m.pagu)}) tidak ditemukan di DPA.`); if (S0(c.r.pagu) !== S0(m.pagu)) catatan.push(`Baris ${m.baris} "${m.nama}": pagu di Excel ${rp(m.pagu)}, di DPA ${rp(c.r.pagu)}.`);
+    if (c.ds.length > 1) catatan.push(`Baris ${m.baris} "${m.nama}" dibagi ke ${c.ds.length} rincian DPA menurut pagu.`); const bobot = c.ds.map((r) => S0(r.pagu)), bg = ['target', 'real'].map((k) => bagiNilai(m[k], bobot)), k = spkManual(m);
+    c.ds.forEach((r, n) => { if (!per.has(r.id)) per.set(r.id, []); per.get(r.id).push({ m, spk: !!k, target: bg[0][n], real: bg[1][n] }); if (k) alokasi.push({ id: id('A'), id_kontrak: k.id_kontrak, id_rincian: r.id, nilai: bagiNilai(k.bagian, bobot)[n], ikut: true, pembayaran: bg[1][n], fisik: Math.min(100, Math.max(0, m.fisik)) }); });
+  });
+  /** SPK satu baris manual. Dokumen terbawah = kontrak awal, di atasnya addendum; nomor yang sama pada beberapa baris menjadi satu SPK. */
+  function spkManual(m) {
+    const dok = m.dok.filter((q) => q.nomor), kini = m.dok.length ? m.dok[0].nilai || 0 : 0; if (!dok.length || !kini) return null; const asal = dok[dok.length - 1], cadangan = [...m.dok].reverse().map((q) => q.tanggal).find(Boolean) || m.masa.mulai;
+    if (!cadangan) { catatan.push(`Baris ${m.baris}: kontrak ${asal.nomor} dilewati karena tanpa tanggal.`); return null; } dok.filter((q) => !q.tanggal).forEach((q) => catatan.push(`Baris ${m.baris}: tanggal dokumen ${q.nomor} tidak terbaca, dipakai ${tgl(cadangan)}.`)); if (!m.penyedia) catatan.push(`Baris ${m.baris}: penyedia kosong.`);
+    const add = dok.slice(0, -1).reverse().map((q) => ({ nomor: q.nomor, tanggal: q.tanggal || cadangan, jenis: 'akhir', nilai: q.nilai || kini })), nilai = asal.nilai || kini, kn = kunciTeks(asal.nomor), kembar = kontrak.find((k) => kunciTeks(k.nomor_spk) === kn && k.addendum.length === add.length);
+    if (kembar) { kembar.nilai_total = (S0(kembar.nilai_total) + S0(nilai)) / 100; add.forEach((a, i) => { kembar.addendum[i].nilai = (S0(kembar.addendum[i].nilai) + S0(a.nilai)) / 100; }); return { id_kontrak: kembar.id_kontrak, bagian: nilai }; }
+    const lama = Object.values(kontrakAda).find((k) => k.id_unit === b.u && kunciTeks(k.nomor_spk) === kn && (!Object.keys(k.pakai || {}).length || b.id in k.pakai) && !kontrak.some((z) => z.id_kontrak === k.id_kontrak)), benar = !(m.masa.mulai && m.masa.selesai && m.masa.selesai < m.masa.mulai); if (!benar) catatan.push(`Baris ${m.baris}: masa kontrak tidak terbaca.`);
+    const k = { ...(lama || { id_kontrak: id('K'), versi: 0, status: 'aktif', pakai: {} }), id_unit: b.u, nomor_spk: asal.nomor, tanggal: asal.tanggal || cadangan, penyedia: m.penyedia || '(belum diisi)', nilai_total: nilai, mulai: benar ? m.masa.mulai : '', selesai: benar ? m.masa.selesai : '', metode: m.metode.slice(0, 20), tahap: ['PD', 'PP', 'SP', 'K'].includes(m.tahap) ? m.tahap : 'K', addendum: add };
+    if (Hitung.nilaiEfektif(k) !== S0(kini)) catatan.push(`Baris ${m.baris}: tanggal addendum ${asal.nomor} tidak runtut, periksa nilai kontraknya.`); kontrak.push(k); return { id_kontrak: k.id_kontrak, bagian: nilai };
+  }
+  T.daun.forEach(({ r }) => {
+    const L = per.get(r.id); if (!L) { const q = (p.isian || []).find((i) => i.id === r.id); if (q) isian[r.id] = { ...q }; (p.alokasi || []).filter((i) => i.id_rincian === r.id).forEach((i) => alokasi.push({ ...i })); if (S0(r.pagu)) catatan.push(`Rincian DPA "${r.uraian}" (${rp(r.pagu)}) tidak ada di Excel${q ? ', isian lamanya dipertahankan' : ''}.`); return; }
+    const jml = (k) => L.reduce((a, q) => a + S0(q[k]), 0) / 100, o = isian[r.id] = { id: r.id, ts: 'manual', t: jml('target'), rs: 'manual', r: jml('real'), cf: 'persen', f: null, v: null, vt: null, s: '', c: [...new Set(L.map((q) => q.m.catatan).filter(Boolean))].join('; ').slice(0, 1000) }, A = alokasi.filter((a) => a.id_rincian === r.id);
+    if (A.length) { const sisa = S0(o.r) - A.reduce((a, q) => a + S0(q.pembayaran), 0); Object.assign(o, { cf: 'kontrak', rs: 'spjf', r: null }); if (sisa) catatan.push(`"${r.uraian}": realisasi ${rps(sisa)} tanpa kontrak belum ikut terisi.`); if (L.some((q) => q.m.pagu && !q.spk)) catatan.push(`"${r.uraian}" memuat item tanpa kontrak, sehingga fisiknya hanya dihitung dari item yang berkontrak.`); } else { const P = L.reduce((a, q) => a + q.m.pagu, 0); o.f = Math.min(100, Math.max(0, P ? L.reduce((a, q) => a + q.m.pagu * q.m.fisik, 0) / P : L[0].m.fisik)); }
+  });
+  const peta = { ...kontrakAda }; kontrak.forEach((k) => { peta[k.id_kontrak] = k; });
+  return { b, p, isian, alokasi, kontrak, catatan, cocok: milik.size, banyak: isi.length, h: Hitung.laporan({ rincian: p.rincian, isian, alokasi, kontrak: peta, rakRek: p.rakRek, rakTotal: p.rakTotal, spjfRek: p.spjfRek }) };
 }
 
 /* ===== Format Biro ===== */

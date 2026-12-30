@@ -153,8 +153,9 @@ function toast(t, w = 'hijau', aksi) {
 }
 let fokusLama = null;
 function lapis(isi, o = {}) {
-  if (!$('#lapis').firstChild) fokusLama = document.activeElement;
+  if (!$('#lapis').firstChild) fokusLama = document.activeElement; const sama = ($('#judul-lapis') || {}).textContent === o.judul;   // digambar ulang: tanpa animasi buka
   $('#lapis').innerHTML = h`<div class="tirai" ${o.kunci ? '' : h`data-klik="tutupLapis"`}></div><div class="${o.drawer ? 'drawer' : 'dialog'}" role="dialog" aria-modal="true" aria-labelledby="judul-lapis" style="${o.lebar ? `--l:${o.lebar}px` : ''}"><header><h2 id="judul-lapis">${o.judul}</h2>${o.kunci ? '' : h`<button type="button" class="ikon-btn" data-klik="tutupLapis" aria-label="Tutup">${ik('close')}</button>`}</header>${isi}</div>`;
+  if (sama) $$('#lapis > *').forEach((e) => { e.style.animation = 'none'; });
   $('#lapis').tutup = o.tutup || null; const f = $('#lapis input:not([disabled]):not([type=hidden]),#lapis textarea,#lapis select,#lapis .btn'); if (f) f.focus();
 }
 function tutupLapis() { const L = $('#lapis'); if (!L.firstChild) return; const f = L.tutup; L.innerHTML = ''; L.tutup = null; if (f) f(); if (fokusLama && document.contains(fokusLama)) fokusLama.focus(); }
@@ -175,8 +176,8 @@ function salahkan(f, s) { $$('.salah', f).forEach((e) => { e.textContent = ''; }
 const MENU = {
   ADMIN: [['ringkasan', 'Ringkasan Dinas', 'dashboard'], ['subkegiatan', 'RFK per Subkegiatan', 'list_alt'], ['tahun', 'Tahun dan Revisi', 'calendar_month'], ['dpa', 'Kelola DPA', 'folder_open'], ['impor', 'Impor Data', 'upload_file'], ['blud', 'BLUD', 'account_balance_wallet'], ['rekap', 'Rekap', 'summarize'], ['ekspor', 'Ekspor Format Biro', 'download'], ['sistem', 'Sistem', 'settings']],
   SUBADMIN: [['ringkasan', 'Ringkasan Dinas', 'dashboard'], ['subkegiatan', 'RFK per Subkegiatan', 'list_alt'], ['dpa', 'Status DPA', 'folder_open'], ['impor', 'Impor Data', 'upload_file'], ['blud', 'BLUD', 'account_balance_wallet'], ['rekap', 'Rekap', 'summarize'], ['ekspor', 'Ekspor Format Biro', 'download']],
-  OPERATOR: [['laporan', 'Laporan Pekerjaan', 'list_alt'], ['unit', 'Dashboard Unit', 'dashboard'], ['blud', 'BLUD', 'account_balance_wallet'], ['rekap', 'Rekap', 'description'], ['unduhan', 'Unduhan', 'download']],
-  KEPALA: [['unit', 'Dashboard Unit', 'dashboard'], ['rekap', 'Rekap', 'description'], ['unduhan', 'Unduhan', 'download']],
+  OPERATOR: [['laporan', 'Laporan Pekerjaan', 'list_alt'], ['unit', 'Dashboard Unit', 'dashboard'], ['blud', 'BLUD', 'account_balance_wallet'], ['rekap', 'Rekap', 'description']],
+  KEPALA: [['unit', 'Dashboard Unit', 'dashboard'], ['rekap', 'Rekap', 'description']],
   PIMPINAN: [['pimpinan', 'Dashboard', 'dashboard'], ['rekap', 'Rekap', 'description'], ['tv', 'TV Mode', 'tv']], TV: [['tv', 'TV Mode', 'tv']]
 };
 const menuSaya = () => MENU[S.saya.peran].filter((m) => (m[0] !== 'blud' || S.saya.peran !== 'OPERATOR' || S.unit.some((u) => u.b)) && (m[0] !== 'impor' || S.saya.hakImpor));
