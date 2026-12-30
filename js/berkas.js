@@ -108,7 +108,9 @@ async function bacaDpaPdf(file) {
 }
 /**
  * Mengurai DPA/DPPA SIPD. Kolom "Jumlah" yang paling kanan (Setelah) yang dipakai. Uraian satu baris bisa beberapa
- * larik dan nilainya berada tepat di tengah vertikal, sehingga larik dibagi ke nilai lewat titik tengahnya.
+ * larik dan nilainya berada di tengah vertikal. Larik dikelompokkan dulu lewat jarak antarbaris (jarak antaruraian
+ * selalu lebih lebar), lalu tiap kelompok diberi nilai yang berada di dalamnya. Bila satu kelompok memuat beberapa
+ * nilai, larik dibagi lewat titik tengahnya.
  */
 function uraiDpa(hal) {
   if (!hal.some((p) => p.length)) throw new Error('PDF ini berupa gambar (hasil pindai). Unduh PDF asli dari SIPD atau pakai format Excel.');
@@ -116,7 +118,7 @@ function uraiDpa(hal) {
   const kep = hal.slice(0, 2).flatMap(larik), semua = kep.join('\n'), ambil = (re) => (semua.match(re) || [])[1] || '';
   const kode = ambil(/Sub\s?Kegiatan\s*:?\s*(\d\.\d\d\.\d\d\.\d\.\d\d\.\d{4})/i), tahun = ambil(/TAHUN\s+ANGGARAN\s*:?\s*(20\d\d)/i), pagu = uangBaca(ambil(/Alokasi\s+Tahun\s*:\s*(Rp[\d.,]+)/i)), unit = ambil(/\n\s*Unit(?:\s+(?:Organisasi|SKPD))?\s*:\s*[\d.]+\s*-?\s*([^\n]+)/i);
   if (!kode) throw new Error('Kode subkegiatan tidak ditemukan. Pastikan berkas adalah DPA/DPPA Rincian Belanja dari SIPD.');
-  const tgh = (t) => (t.x + t.a) / 2, simpul = []; let K = null, selesai = false;
+  const tgh = (t) => (t.x + t.a) / 2, simpul = [], lembar = []; let K = null, selesai = false;
   hal.forEach((p) => {
     if (selesai) return; const stop = p.find((t) => /^(Rencana Realisasi Belanja|Rencana Penarikan|Tim Anggaran Pemerintah)/i.test(t.s)), bts = stop ? stop.y : -1e9, kr = p.find((t) => /^Kode Rekening$/i.test(t.s)), ur = kr && p.find((t) => /^Uraian$/i.test(t.s) && Math.abs(t.y - kr.y) < 12);
     if (kr && ur) { const j = p.filter((t) => Math.abs(t.y - kr.y) < 30 && /^(Jumlah|Satuan|Harga|PPN|Koefisien.*)$/i.test(t.s)), ak = (re) => j.filter((t) => re.test(t.s)).sort((a, b) => a.x - b.x).pop(); K = { jml: ak(/^Jumlah/i), sat: ak(/^Satuan/i), hrg: ak(/^Harga/i), ppn: ak(/^PPN/i), koef: Math.min(...j.filter((t) => /^Koef/i.test(t.s)).map((t) => t.x)), y: Math.min(kr.y, ...p.filter((t) => Math.abs(t.y - kr.y) < 30 && /^(\/?\s*Volume|\(Rp\)|Jumlah)$/i.test(t.s)).map((t) => t.y)) }; } else if (!K) return;
@@ -125,28 +127,48 @@ function uraiDpa(hal) {
     const nilai = isi.filter((t) => /^Rp\s?[\d.,]+$/.test(t.s) && kena(t, K.jml)).sort((a, b) => b.y - a.y), kodeR = isi.filter((t) => /^\d(\.\d+)*$/.test(t.s) && t.x < K.koef - 60 && t.a <= tgh(kr || t) + 45); if (!nilai.length) return;
     const kiriTeks = isi.filter((t) => t.x < K.koef && !kodeR.includes(t) && !nilai.includes(t)), xU = Math.min(...kiriTeks.filter((t) => t.x > (kr ? kr.x + 30 : 60)).map((t) => t.x)), baris = [];
     kiriTeks.filter((t) => t.x >= xU - 3).sort((a, b) => b.y - a.y || a.x - b.x).forEach((t) => { const l = baris[baris.length - 1]; if (l && Math.abs(l.y - t.y) < 2) { if (t.x - l.a < 6) { l.s += (t.x - l.a > .6 ? ' ' : '') + t.s; l.a = t.a; } } else if (t.x <= xU + 6) baris.push({ s: t.s, y: t.y, a: t.a }); });
-    let c = 0; nilai.forEach((v) => {
-      if (selesai || isi.some((t) => /^(jumlah|total)\b/i.test(t.s) && Math.abs(t.y - v.y) < 3)) { selesai = true; return; }
-      const kd = kodeR.find((t) => Math.abs(t.y - v.y) < 3), T = []; let n = 0, ter = 99, mulai = c; for (let a = c; a < Math.min(baris.length, c + 8) && ter >= 3; a++) { let jy = 0, tb = 99; for (let i = a; i < baris.length; i++) { jy += baris[i].y; const b = Math.abs(jy / (i - a + 1) - v.y); if (b >= tb) break; tb = b; if (b < ter) { ter = b; n = i - a + 1; mulai = a; } } }
-      if (ter < 4) { for (let i = mulai; i < mulai + n; i++) T.push(baris[i].s); c = mulai + n; } const teks = T.join('\n');
-      const dekat = (k) => isi.find((t) => Math.abs(t.y - v.y) < 3 && kena(t, k)), hr = dekat(K.hrg), st = dekat(K.sat), pp = dekat(K.ppn);
-      simpul.push({ kode: kd ? kd.s : '', teks, nilai: uangBaca(v.s.replace(/\s/g, '')), harga: hr && /^Rp/.test(hr.s) ? uangBaca(hr.s) : null, satuan: st && !/^Rp/.test(st.s) ? st.s : '', ppn: pp && /%$/.test(pp.s) ? parseFloat(pp.s.replace(',', '.')) : 0 });
-    }); if (stop) selesai = true;
+    lembar.push({ isi, nilai, kodeR, baris, K, kena }); if (stop) selesai = true;
   });
-  const rincian = []; let rk = null, pk = null, kl = '', total = null; const tambah = (o) => { const x = { id: String(rincian.length + 1), induk: '', volume: '', satuan: '', ...o }; rincian.push(x); return x; };
+  const jarak = lembar.flatMap((p) => p.baris.slice(1).map((b, i) => p.baris[i].y - b.y)).filter((j) => j > 4), batas = jarak.length ? jarak.reduce((a, b) => Math.min(a, b)) * 1.35 : 0; selesai = false;
+  lembar.forEach(({ isi, nilai, kodeR, baris, K, kena }) => {
+    if (selesai) return; const blok = []; baris.forEach((b, i) => { if (i && baris[i - 1].y - b.y <= batas) blok[blok.length - 1].push(b); else blok.push([b]); });
+    // Baris dengan tanda kecil atau huruf tinggi bisa berjarak lebih lebar: kelompok tanpa nilai digabung ke tetangga bila titik tengahnya jadi lebih pas
+    const isiNilai = (k) => nilai.filter((v) => v.y <= k[0].y + 4 && v.y >= k[k.length - 1].y - 4), pusat = (k) => (k[0].y + k[k.length - 1].y) / 2;
+    nilai.forEach((v) => { if (blok.some((k) => isiNilai(k).includes(v))) return; const i = blok.findIndex((k, n) => n && blok[n - 1][blok[n - 1].length - 1].y > v.y && k[0].y < v.y); if (i > 0 && !isiNilai(blok[i]).length && !isiNilai(blok[i - 1]).length && Math.abs((blok[i - 1][0].y + blok[i][blok[i].length - 1].y) / 2 - v.y) < 4) blok.splice(i - 1, 2, blok[i - 1].concat(blok[i])); });
+    for (let i = 0; i < blok.length; i++) {
+      if (isiNilai(blok[i]).length) continue; let pilih = null; [i - 1, i + 1].forEach((j) => { const v = blok[j] && isiNilai(blok[j]); if (!v || v.length !== 1) return; const g = j < i ? blok[j].concat(blok[i]) : blok[i].concat(blok[j]), untung = Math.abs(pusat(blok[j]) - v[0].y) - Math.abs(pusat(g) - v[0].y); if (untung > 1 && isiNilai(g).length === 1 && (!pilih || untung > pilih.u)) pilih = { u: untung, j, g }; });
+      if (pilih) { blok.splice(Math.min(i, pilih.j), 2, pilih.g); i = -1; }
+    }
+    const milik = nilai.map((v) => { let t = null, d = 1e9; blok.forEach((k) => { const a = k[0].y, z = k[k.length - 1].y, m = Math.abs((a + z) / 2 - v.y); if (v.y <= a + 4 && v.y >= z - 4 && m < d) { t = k; d = m; } }); return t; });
+    // Satuan bisa terdiri atas beberapa larik, misalnya "Orang /" lalu "Kali"
+    const satuanDi = (v) => { const k = isi.filter((t) => K.sat && kena(t, K.sat) && tgh(t) > K.sat.x - 12 && tgh(t) < K.sat.a + 12 && !/^(Rp|[\d.,]+$)/.test(t.s)).sort((a, b) => b.y - a.y), h = k.filter((t) => Math.abs(t.y - v.y) < batas / 2 + 1); if (!h.length) return ''; let n = 1; while (n) { n = 0; k.forEach((t) => { if (!h.includes(t) && h.some((x) => Math.abs(x.y - t.y) <= batas && Math.abs(t.y - v.y) > Math.abs(x.y - v.y))) { h.push(t); n = 1; } }); } return rapi(h.sort((a, b) => b.y - a.y || a.x - b.x).map((t) => t.s).join(' ')).slice(0, 40); };
+    nilai.forEach((v, iv) => {
+      if (selesai || isi.some((t) => /^(jumlah|total)\b/i.test(t.s) && Math.abs(t.y - v.y) < 3)) { selesai = true; return; }
+      const kd = kodeR.find((t) => Math.abs(t.y - v.y) < 3), B = milik[iv]; let T = [];
+      if (B && milik.filter((x) => x === B).length === 1) T = B.map((b) => b.s);
+      else if (B) { let c = B.pakai || 0, n = 0, ter = 99, mulai = c; for (let a = c; a < Math.min(B.length, c + 8) && ter >= 3; a++) { let jy = 0, tb = 99; for (let i = a; i < B.length; i++) { jy += B[i].y; const b = Math.abs(jy / (i - a + 1) - v.y); if (b >= tb) break; tb = b; if (b < ter) { ter = b; n = i - a + 1; mulai = a; } } } if (ter < 4) { T = B.slice(mulai, mulai + n).map((b) => b.s); B.pakai = mulai + n; } }
+      const teks = T.join('\n'), dekat = (k) => isi.find((t) => Math.abs(t.y - v.y) < 3 && kena(t, k)), hr = dekat(K.hrg), pp = dekat(K.ppn);
+      simpul.push({ kode: kd ? kd.s : '', teks, nilai: uangBaca(v.s.replace(/\s/g, '')), harga: hr && /^Rp/.test(hr.s) ? uangBaca(hr.s) : null, satuan: satuanDi(v), ppn: pp && /%$/.test(pp.s) ? parseFloat(pp.s.replace(',', '.')) : 0 });
+    });
+  });
+  const rincian = []; const dana = {}; let rk = null, pk = null, kl = '', total = null; const tambah = (o) => { const x = { id: String(rincian.length + 1), induk: '', volume: '', satuan: '', ...o }; rincian.push(x); return x; };
   simpul.forEach((s, i) => {
     if (s.kode) { if (s.kode === '5' || total === null) total = s.nilai; const next = simpul.slice(i + 1).find((x) => x.kode); pk = null; kl = ''; if (next && next.kode.startsWith(s.kode + '.')) { rk = null; return; } rk = s.nilai ? tambah({ tingkat: 'rekening', kode: s.kode, uraian: rapi(s.teks) || s.kode, pagu: s.nilai }) : null; return; }
     if (!rk) return; const t = s.teks.replace(/\n?Sumber Dana\s*:[\s\S]*$/i, '');
-    if (/^\[\s*#\s*\]/.test(t)) { kl = ''; pk = s.nilai ? tambah({ tingkat: 'pekerjaan', kode: rk.kode, uraian: rapi(t.replace(/^\[\s*#\s*\]/, '')) || rk.uraian, induk: rk.id, pagu: s.nilai }) : false; return; }
+    if (/^\[\s*#\s*\]/.test(t)) { kl = ''; pk = s.nilai ? tambah({ tingkat: 'pekerjaan', kode: rk.kode, uraian: rapi(t.replace(/^\[\s*#\s*\]/, '')) || rk.uraian, induk: rk.id, pagu: s.nilai }) : false; if (pk) dana[pk.id] = rapi((s.teks.match(/Sumber Dana\s*:([\s\S]*)$/i) || [])[1]); return; }
     if (/^\[\s*-\s*\]/.test(t)) { kl = rapi(t.replace(/^\[\s*-\s*\]/, '')); return; } if (!s.nilai || pk === false) return;
     const [nm, sp] = t.split(/\n?Spesifikasi\s*:/i).map(rapi), dasar = s.harga ? s.harga * (1 + s.ppn / 100) : 0, u = (kl && pk && kl !== pk.uraian && kl !== nm ? kl + ': ' : '') + (nm || 'Rincian') + (sp && sp !== '-' && sp !== nm ? ' (' + sp.replace(/^\((.*)\)$/, '$1') + ')' : '');
     tambah({ tingkat: 'item', kode: rk.kode, uraian: u.slice(0, 480), induk: (pk || rk).id, pagu: s.nilai, volume: dasar ? Math.round(s.nilai / dasar * 1e6) / 1e6 : '', satuan: s.satuan });
   });
+  // Pekerjaan bernama sama dalam satu rekening dibedakan dengan sumber dananya
+  const kembar = {}; rincian.forEach((r) => { if (r.tingkat === 'pekerjaan') (kembar[r.induk + '|' + r.uraian] = kembar[r.induk + '|' + r.uraian] || []).push(r); });
+  Object.values(kembar).filter((k) => k.length > 1).forEach((k) => k.forEach((r) => { if (dana[r.id]) r.uraian = r.uraian.slice(0, 400) + ' (' + dana[r.id].slice(0, 80) + ')'; }));
   // Rincian yang jumlah anaknya tidak pas tidak dipakai, supaya angka yang salah baca tidak pernah tersimpan
   const S = Hitung.sen, jumlah = {}; rincian.forEach((r) => { if (r.induk) jumlah[r.induk] = (jumlah[r.induk] || 0) + S(r.pagu); }); const buang = new Set(); let catatan = 0;
   rincian.forEach((r) => { if (buang.has(r.induk)) { buang.add(r.id); return; } if (ada(jumlah[r.id]) && jumlah[r.id] !== S(r.pagu)) { catatan++; rincian.forEach((x) => { if (x.induk === r.id) buang.add(x.id); }); } });
   if (!simpul.length) throw new Error('Tabel rincian belanja tidak ditemukan pada PDF.');
-  return { kode, tahun, unit: rapi(unit), pagu: ada(pagu) ? pagu : total, rincian: rincian.filter((r) => !buang.has(r.id) && !buang.has(r.induk)), catatan: catatan ? `${catatan} rincian tidak pas dengan jumlahnya dan hanya dipakai sampai induknya.` : '' };
+  const hasil = rincian.filter((r) => !buang.has(r.id) && !buang.has(r.induk)), polos = hasil.filter((r) => r.tingkat === 'rekening' && !hasil.some((x) => x.induk === r.id));
+  return { kode, tahun, unit: rapi(unit), pagu: ada(pagu) ? pagu : total, rincian: hasil, kurang: polos.length || catatan, catatan: [catatan ? `${catatan} rincian tidak pas dengan jumlahnya dan hanya dipakai sampai induknya.` : '', polos.length ? `Rincian tidak terbaca pada: ${polos.map((r) => r.kode + ' ' + r.uraian).join('; ')}.` : ''].filter(Boolean).join(' ') };
 }
 
 /* ===== Ekspor tabel umum ===== */
