@@ -161,7 +161,7 @@ var Hitung = (function () {
     var a = { n: 0, p: 0, rk: 0, sj: 0, bl: 0, kt: 0, i: 0, t: 0, fb: 0, fn: 0, lapor: 0, rekon: 0, selesai: 0, adaRak: 0, adaSj: 0 };
     baris.forEach(function (b) {
       var l = lapor(b);
-      a.n++; a.p += sen(b.p);
+      if (sen(b.p) || l) a.n++; a.p += sen(b.p);                    // pagu nol tidak wajib lapor
       if (b.rb) { a.adaRak++; a.rk += sen(rak(b, bulan)); }
       if (ada(b.sj)) { a.adaSj++; a.sj += sen(b.sj); }
       if (b.bm === 'luar') a.bl += sen(b.bl);

@@ -46,7 +46,7 @@ function tebakKolom(judul, jenis) {
 function petakan(buku, jenis, o = {}) {
   const F = FORMAT[jenis], wajib = F.filter((x) => x[3]).map((x) => x[0]); let lembar = o.lembar, kepala = o.kepala;
   if (!ada(kepala)) { let maks = -1; buku.forEach((b, n) => { if (ada(o.lembar) && n !== o.lembar) return; b.baris.slice(0, 40).forEach((r, i) => { if (r.filter((x) => rapi(x)).length < 3) return; const k = tebakKolom(judulGabung(b.baris, i), jenis), s = F.filter((x) => ada(k[x[0]])).length + (wajib.every((x) => ada(k[x])) ? 50 : 0); if (s > maks) { maks = s; lembar = n; kepala = i; } }); }); }
-  lembar = lembar || 0; kepala = kepala || 0; const B = (buku[lembar] || { baris: [] }).baris, judul = judulGabung(B, kepala), kol = o.kol || tebakKolom(judul, jenis), hasil = { lembar, kepala, judul, kol, baris: [], lewat: 0, total: 0, info: infoBerkas(B.slice(0, kepala)) };
+  lembar = lembar || 0; kepala = kepala || 0; const B = (buku[lembar] || { baris: [] }).baris, judul = judulGabung(B, kepala), kol = { ...(o.kol || tebakKolom(judul, jenis)) }; if (ada(kol.rek) && kol.rek === kol.kode) kol.rek = null; const hasil = { lembar, kepala, judul, kol, baris: [], lewat: 0, total: 0, info: infoBerkas(B.slice(0, kepala)) };
   if (!wajib.every((k) => ada(kol[k]))) return hasil;
   const sel = (r, k) => (ada(kol[k]) ? r[kol[k]] : ''), kd = (v) => rapi(v).replace(/\s/g, '').replace(/\.+$/, ''), nilai = (r) => (jenis === 'RAK' ? BULAN.map((_, i) => uangBaca(sel(r, 'b' + (i + 1))) || 0) : uangBaca(sel(r, 'nilai')));
   const isi = B.slice(kepala + 1), jenjang = !ada(kol.rek) && isi.some((r) => SUB_KODE.test(kd(sel(r, 'kode')))) && isi.some((r) => { const k = kd(sel(r, 'kode')); return k && !SUB_KODE.test(k) && /^\d\.\d/.test(k); });
@@ -68,6 +68,7 @@ function petakan(buku, jenis, o = {}) {
     }
     const n = nilai(r); if (!k || !/\d/.test(k) || n === null) { hasil.lewat++; continue; } hasil.baris.push({ b: no, u, k, r: kd(sel(r, 'rek')), n });
   }
+  hasil.jenjang = jenjang;
   tutup(); if (jenis !== 'KATALOG') { const g = {}, jml = (n) => (Array.isArray(n) ? n.reduce((a, v) => a + Hitung.sen(v), 0) : Hitung.sen(n)); hasil.baris.forEach((x) => { const y = g[x.u + '|' + x.k] = g[x.u + '|' + x.k] || { r: 0 }; if (x.r) y.r += jml(x.n); else y.t = jml(x.n); }); hasil.total = Object.values(g).reduce((a, y) => a + (ada(y.t) ? y.t : y.r), 0) / 100; }
   return hasil;
 }

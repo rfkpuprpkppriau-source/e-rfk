@@ -38,7 +38,7 @@ AKSI.cobaLagi = mulaiSesi;
 function jaga() { clearInterval(S.jam); S.jam = setInterval(() => { if (!document.hidden && navigator.onLine) segarkan({ latar: true }); }, S.saya.peran === 'TV' ? 120000 : 180000); }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && S.saya && Date.now() - (S.waktu || 0) > 60000) segarkan({ latar: true }); });
 window.addEventListener('hashchange', async () => { if (!S.saya) return; const M = S.M; if (M && M.kotor && S.r && S.r.h === 'isi' && rute().id !== M.b.id) simpanDraf(true); gambar(); });
-window.addEventListener('beforeunload', (e) => { if ((S.M && S.M.kotor) || Object.keys(S.simpan).length) { e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('beforeunload', (e) => { if ((S.M && S.M.kotor) || Object.keys(S.simpan).length || (S.f.dpa && S.f.dpa.kemajuan) || (S.f.impor && S.f.impor.proses)) { e.preventDefault(); e.returnValue = ''; } });
 window.addEventListener('offline', () => toast('Koneksi terputus. Data terakhir tetap dapat dibaca.', 'biru')); window.addEventListener('online', () => S.saya && segarkan({ latar: true }));
 (async () => {
   S.token = bacaToken(); if (!S.token) { await IDB.hapus('boot'); await IDB.hapus('paket'); return tampilMasuk(); }

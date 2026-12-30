@@ -97,3 +97,4 @@ main{padding:16px;gap:16px}.grid.dua,.grid.tiga,.editor,.rekon-baris,.rekon-kepa
 .tv-kpi{grid-template-columns:1fr 1fr}.tv-layar header p{display:none}.tv-layar time{margin-left:auto}body.tv{overflow:auto}.tv-layar{height:auto;min-height:100vh}.tv-batang>div{grid-template-columns:1fr auto;padding:8px 0}.tv-batang>div>div{grid-row:2;grid-column:1/-1;height:18px}.tv-layar footer{flex-wrap:wrap}}
 @media (prefers-reduced-motion:reduce){*,::before,::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition:none!important}}
 @media print{.samping,.atas,#strip,.aksi-kanan,.halaman,#toast{display:none}.utama-kolom{margin:0}}
+.tingkat{display:flex;flex-direction:column;gap:6px;align-items:flex-start;min-width:150px}@media (max-width:820px){.tingkat{align-items:flex-end;flex:1}}
