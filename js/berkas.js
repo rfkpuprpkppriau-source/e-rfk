@@ -171,6 +171,87 @@ function uraiDpa(hal) {
   return { kode, tahun, unit: rapi(unit), pagu: ada(pagu) ? pagu : total, rincian: hasil, kurang: polos.length || catatan, catatan: [catatan ? `${catatan} rincian tidak pas dengan jumlahnya dan hanya dipakai sampai induknya.` : '', polos.length ? `Rincian tidak terbaca pada: ${polos.map((r) => r.kode + ' ' + r.uraian).join('; ')}.` : ''].filter(Boolean).join(' ') };
 }
 
+/* ===== Laporan RFK per unit: rekapitulasi dan rincian 25 kolom ===== */
+const DINAS_LENGKAP = 'DINAS PEKERJAAN UMUM, PENATAAN RUANG, PERUMAHAN, KAWASAN PERMUKIMAN DAN PERTANAHAN';
+/** daftar: [{ b: baris subkegiatan, d: DPA atau undefined, rincian: rincian dengan tanda isi }] → baris siap tampil. Uang dalam sen. */
+function susunRfk(unit, daftar) {
+  const s = Hitung.sen, bln = S.konteks.bulan, rekap = [], rinci = [], catatan = []; daftar = [...daftar].sort((x, y) => x.b.k.localeCompare(y.b.k));
+  const jml = (d) => { const o = { pagu: 0, t: null, r: null }; d.forEach(({ b }) => { const t = Hitung.rak(b, bln); o.pagu += s(b.p); if (ada(t)) o.t = (o.t || 0) + s(t); if (ada(b.sj)) o.r = (o.r || 0) + s(b.sj); }); return o; };
+  const kel = (d, k, n) => { const m = new Map(); d.forEach((x) => { const kode = x.b[k] || x.b.k.slice(0, k === 'pr' ? 7 : 12); if (!m.has(kode)) m.set(kode, { kode, nama: String(x.b[n] || '').toUpperCase(), d: [] }); m.get(kode).d.push(x); }); return [...m.values()]; };
+  const total = jml(daftar), P = kel(daftar, 'pr', 'np'); let nIsi = 0, nKeg = 0; const T = { g: 'total', kode: '', nama: 'TOTAL ' + unit, ...total }; rinci.push(T);
+  P.forEach((p, i) => {
+    const a = { g: 'program', kode: p.kode, nama: p.nama, ...jml(p.d) }; rekap.push({ ...a, no: String(i + 1) }); rinci.push(a);
+    kel(p.d, 'kg', 'ng').forEach((g, j) => {
+      nKeg++; const c = { g: 'kegiatan', kode: g.kode, nama: g.nama, ...jml(g.d) }; rekap.push({ ...c, no: `${i + 1}.${j + 1}` }); rinci.push(c);
+      g.d.forEach((x, l) => {
+        const e = { g: 'sub', kode: x.b.k, nama: x.b.n, ...jml([x]) }; rekap.push({ ...e, no: `${i + 1}.${j + 1}.${l + 1}` }); rinci.push(e);
+        if (!x.d) { if (s(x.b.p)) catatan.push(`${x.b.k} ${x.b.n}: DPA belum diunggah.`); return; }
+        if (s(x.d.pagu) !== s(x.b.p)) catatan.push(`${x.b.k} ${x.b.n}: pagu DPA berbeda dari pagu acuan.`);
+        const anak = {}; x.rincian.forEach((r) => { (anak[r.induk || ''] = anak[r.induk || ''] || []).push(r); });
+        const rek = (anak[''] || []).slice().sort((q, w) => String(q.kode).localeCompare(String(w.kode))), buka = {}, jp = {};
+        rek.forEach((r) => { const k = String(r.kode).split('.'); for (let n = 1; n < k.length; n++) { const q = k.slice(0, n).join('.'); jp[q] = (jp[q] || 0) + s(r.pagu); } });
+        const turun = (r, d) => { const isi = !!r.isi; if (r.tingkat === 'rekening' && !anak[r.id]) catatan.push(`${x.b.k} rekening ${r.kode}: tanpa rincian.`); rinci.push({ g: isi ? 'isi' : 'induk', no: isi ? ++nIsi : '', kode: r.tingkat === 'rekening' ? r.kode : '', nama: r.uraian, d, pagu: s(r.pagu), t: null, r: null, vol: isi && ada(r.volume) ? r.volume : null, sat: isi ? r.satuan || '' : '' }); if (!isi) (anak[r.id] || []).forEach((q) => turun(q, d + 1)); };
+        rek.forEach((r) => { const k = String(r.kode).split('.'); for (let n = 1; n < k.length; n++) { const q = k.slice(0, n).join('.'); if (!buka[q]) { buka[q] = 1; rinci.push({ g: 'induk', kode: q, nama: n < 3 ? (NAMA_REKENING[q] || '').toUpperCase() : NAMA_REKENING[q] || '', d: 0, pagu: jp[q], t: null, r: null }); } } turun(r, 0); });
+      });
+    });
+  });
+  rekap.push({ ...T, no: '' }); return { unit, rekap, rinci, total, nIsi, catatan, n: [P.length, nKeg, daftar.length] };
+}
+const rfkU = (v) => (ada(v) ? v / 100 : null), rfkP = (a, b) => (ada(a) && b ? a / b * 100 : ada(a) ? 0 : null), rfkSisa = (x) => (ada(x.r) ? x.pagu - x.r : null);
+/** Kolom: [judul, isi, jenis, lebar mm pada A3, diisi Operator]. */
+const rfkKolom = (M, tab) => { const tahap = String(S.konteks.revisi.label).toUpperCase(), B = M.total.pagu; return tab === 'rekap' ? [
+  ['NO', (x) => x.no, '', 14], ['KODE', (x) => x.kode, '', 32], ['PROGRAM / KEGIATAN / SUBKEGIATAN', (x) => x.nama, '', 99], [`PAGU\n${tahap}\n(Rp)`, (x) => rfkU(x.pagu), 'n', 39], ['TARGET KEUANGAN\n(Rp)', (x) => rfkU(x.t), 'n', 34], ['TARGET KEUANGAN\n(%)', (x) => rfkP(x.t, x.pagu), 'n', 24], ['REALISASI KEUANGAN\n(Rp)', (x) => rfkU(x.r), 'n', 34], ['REALISASI KEUANGAN\n(%)', (x) => rfkP(x.r, x.pagu), 'n', 24], ['TARGET FISIK\n(%)', (x) => rfkP(x.t, x.pagu), 'n', 22], ['REALISASI FISIK\n(%)', () => null, 'n', 24], ['DEVIASI FISIK\n(%)', () => null, 'n', 22], ['SISA PAGU\n(Rp)', (x) => rfkU(rfkSisa(x)), 'n', 34]
+] : [
+  ['NO', (x) => x.no, '', 6], ['NOMOR REKENING', (x) => x.kode, '', 22], ['NAMA PROGRAM / KEGIATAN / SUBKEGIATAN DAN PERINCIAN SUBKEGIATAN', (x) => x.nama, '', 42], [`PAGU\n${tahap}\n(Rp)`, (x) => rfkU(x.pagu), 'n', 24], ['BOBOT (%)', (x) => rfkP(x.pagu, B), 'n', 9], ['Volume', (x) => x.vol, 'v', 10], ['Satuan', (x) => x.sat, 't', 10],
+  ['METODE\nT / PL / EP', () => '', '', 11, 1], ['TAHAP\nPD/PP/SP/K', () => '', '', 12, 1], ['NILAI KONTRAK / ADDENDUM (Rp)', () => null, 'n', 21, 1], ['NOMOR DAN TANGGAL KONTRAK / ADDENDUM', () => '', '', 23, 1], ['PENYEDIA JASA', () => '', '', 17, 1], ['MASA KONTRAK', () => '', '', 14, 1],
+  ['Keuangan (Rp)', (x) => rfkU(x.t), 'n', 23, 1], ['Terhadap pagu (%)', (x) => rfkP(x.t, x.pagu), 'n', 12], ['Keuangan (Rp)', (x) => rfkU(x.r), 'n', 23, 1], ['Terhadap pagu (%)', (x) => rfkP(x.r, x.pagu), 'n', 12], ['Sisa pagu (Rp)', (x) => rfkU(rfkSisa(x)), 'n', 23], ['Target', (x) => rfkP(x.t, x.pagu), 'n', 11], ['Realisasi', () => null, 'n', 11, 1], ['Tertimbang', () => null, 'n', 12], ['Deviasi', () => null, 'n', 11],
+  ['Volume', () => null, 'n', 10, 1], ['Satuan', () => '', '', 10, 1], ['JUSTIFIKASI', () => '', '', 25, 1]
+]; };
+/** Kepala bertingkat tabel rincian: [teks, kolom, baris] per larik; sisanya diambil dari judul kolom. */
+const rfkKepala = (K, tab) => { const g = (t, c, r = 1) => ({ t, c, r }), j = (i, r = 1) => g(K[i][0], 1, r); return tab === 'rekap' ? [K.map((_, i) => j(i))] : [
+  [j(0, 3), j(1, 3), j(2, 3), j(3, 3), j(4, 3), g('TARGET KINERJA', 2), g('PENGADAAN BARANG / JASA', 2), g('DATA KONTRAK', 4), g('PROGRES KUMULATIF', 9), g('CAPAIAN KINERJA', 2), j(24, 3)],
+  [5, 6, 7, 8, 9, 10, 11, 12].map((i) => j(i, 2)).concat(g('TARGET KEUANGAN', 2), g('REALISASI KEUANGAN', 3), g('PERSENTASE FISIK (%)', 4), j(22, 2), j(23, 2)),
+  [13, 14, 15, 16, 17, 18, 19, 20, 21].map((i) => j(i)),
+  K.map((_, i) => g(String(i + 1), 1))
+]; };
+const rfkJudul = (tab) => { const k = S.konteks, t = `STATUS S/D ${tgl(k.tanggal).toUpperCase()}`; return tab === 'rekap' ? ['REKAPITULASI REALISASI FISIK DAN KEUANGAN', `${DINAS_LENGKAP} - ${RFK.model.unit}`, `TAHUN ANGGARAN ${k.tahun} - ${t}`] : ['LAPORAN REALISASI FISIK DAN KEUANGAN PELAKSANAAN PROGRAM/KEGIATAN/SUBKEGIATAN', `BELANJA APBD PROVINSI RIAU TAHUN ANGGARAN ${k.tahun}`, `${DINAS_LENGKAP} - ${RFK.model.unit}`, t]; };
+const RFK_TANDA = 'PRATINJAU DARI DRAFT DPA, BELUM DIPUBLIKASIKAN', RFK_WARNA = { total: '123B36', program: '3E8E7E', kegiatan: 'A9CDB8', sub: 'E4EEEA', isian: 'FDE9D9' };
+const rfkTeks = (c, x) => { const v = c[1](x); return !ada(v) ? '' : c[2] === 'n' ? nf2.format(v) : c[2] === 'v' ? new Intl.NumberFormat('id-ID', { maximumFractionDigits: 6 }).format(v) : String(v); };
+function tabelRfk(M, tab) {
+  const K = rfkKolom(M, tab), baris = tab === 'rekap' ? M.rekap : M.rinci, L = K.map((c, i) => Math.max(i === 1 ? 150 : c[2] === 'n' && c[3] > 20 ? 140 : 44, Math.round(c[3] * (tab === 'rekap' ? 3.8 : 6))));
+  return h`<div class="gulir rfk-gulir" tabindex="0" role="region" aria-label="Pratinjau ${tab === 'rekap' ? 'rekapitulasi' : 'rincian'} RFK"><table class="rfk rfk-${tab}" style="width:${L.reduce((a, b) => a + b, 0)}px"><colgroup>${L.map((w) => h`<col style="width:${w}px">`)}</colgroup><thead>${rfkKepala(K, tab).map((r) => h`<tr>${r.map((c) => h`<th colspan="${c.c}" rowspan="${c.r}">${c.t}</th>`)}</tr>`)}</thead><tbody>${baris.map((x) => h`<tr class="g-${x.g}">${K.map((c, i) => h`<td class="${c[2] === 'n' || c[2] === 'v' ? 'num' : ''} ${x.g === 'isi' && c[4] ? 'krem' : ''}" ${i === 2 && x.d ? h`style="padding-left:${6 + x.d * 12}px"` : ''}>${rfkTeks(c, x)}</td>`)}</tr>`)}</tbody></table></div>`;
+}
+const rfkNama = (M) => `PRATINJAU DETAIL RFK ${M.unit} - ${S.konteks.tanggal}`;
+async function rfkKePdf(M) {
+  await pustaka('jspdf.umd.min.js'); await pustaka('jspdf.plugin.autotable.min.js'); const D = new window.jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a3', compress: true }), rgb = (h0) => [0, 2, 4].map((i) => parseInt(h0.slice(i, i + 2), 16)), W = 420;
+  const bersih = (t) => String(t).replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/[\u2010-\u2015]/g, '-').replace(/\u2022/g, '\u00b7').replace(/\u00a0/g, ' ').replace(/\u2264/g, '<=').replace(/\u2265/g, '>=').replace(/[^\n\x20-\x7e\xa1-\xff]/g, ' ');
+  ['rekap', 'rinci'].forEach((tab, ke) => {
+    if (ke) D.addPage(); const K = rfkKolom(M, tab), baris = tab === 'rekap' ? M.rekap : M.rinci, J = rfkJudul(tab), lebar = K.reduce((a, c) => a + c[3], 0), kiri = (W - lebar) / 2, u = (v) => (ada(v) ? nf2.format(v) : '-'), T = M.total;
+    const atas = () => {
+      let y = 10; J.forEach((t, i) => { D.setFont('helvetica', 'bold').setFontSize(i ? 7.5 : 10.5).setTextColor(20).text(bersih(t), W / 2, y, { align: 'center' }); y += i ? 4 : 5; });
+      D.setFontSize(6.5).text('TAHAP ANGGARAN: ' + bersih(S.konteks.revisi.label).toUpperCase(), kiri, y); D.setTextColor(179, 38, 30).text(RFK_TANDA, W - kiri, y, { align: 'right' }); D.setTextColor(20);
+      if (tab === 'rinci') { y += 3; const k = [['PROGRAM', M.n[0]], ['KEGIATAN', M.n[1]], ['SUBKEGIATAN', M.n[2]], ['PAGU BIDANG/UPT (Rp)', u(rfkU(T.pagu))], ['TARGET KEUANGAN (Rp)', u(rfkU(T.t))], ['REALISASI KEUANGAN (Rp)', u(rfkU(T.r))], ['TARGET FISIK (%)', u(rfkP(T.t, T.pagu))], ['REALISASI FISIK (%)', '-']], w = lebar / k.length; D.setFillColor(...rgb(RFK_WARNA.sub)).rect(kiri, y, lebar, 9, 'F'); k.forEach(([a, b], i) => { D.setFont('helvetica', 'normal').setFontSize(5.5).text(a, kiri + w * (i + .5), y + 3.2, { align: 'center' }); D.setFont('helvetica', 'bold').setFontSize(8).text(String(b), kiri + w * (i + .5), y + 7.2, { align: 'center' }); }); }
+    };
+    D.autoTable({ startY: tab === 'rekap' ? 28 : 41, margin: { top: tab === 'rekap' ? 28 : 41, left: kiri, right: kiri, bottom: 12 }, theme: 'grid', rowPageBreak: 'avoid', tableWidth: lebar,
+      head: rfkKepala(K, tab).map((r) => r.map((c) => ({ content: bersih(c.t), colSpan: c.c, rowSpan: c.r }))), body: baris.map((x) => K.map((c) => bersih(rfkTeks(c, x)))),
+      styles: { font: 'helvetica', fontSize: tab === 'rekap' ? 7 : 5, cellPadding: tab === 'rekap' ? .9 : { top: .8, bottom: .8, left: .5, right: .5 }, overflow: 'linebreak', lineColor: [130, 150, 146], lineWidth: .1, textColor: 20, valign: 'middle' }, headStyles: { fillColor: rgb(RFK_WARNA.total), textColor: 255, halign: 'center', fontStyle: 'bold', fontSize: tab === 'rekap' ? 7 : 5 },
+      columnStyles: Object.fromEntries(K.map((c, i) => [i, { cellWidth: c[3], halign: c[2] === 'n' || c[2] === 'v' ? 'right' : c[2] === 't' ? 'center' : 'left' }])),
+      didParseCell: (d) => { if (d.section !== 'body') return; const x = baris[d.row.index], g = x.g; if (RFK_WARNA[g]) d.cell.styles.fillColor = rgb(RFK_WARNA[g]); if (g === 'total') d.cell.styles.textColor = 255; if (g !== 'isi' && !(g === 'sub' && tab === 'rekap')) d.cell.styles.fontStyle = 'bold'; if (g === 'isi' && K[d.column.index][4]) d.cell.styles.fillColor = rgb(RFK_WARNA.isian); if (d.column.index === 2 && x.d) d.cell.styles.cellPadding = { top: .8, bottom: .8, right: .5, left: .5 + x.d * 1.6 }; }, didDrawPage: atas });
+  });
+  const n = D.getNumberOfPages(); for (let i = 1; i <= n; i++) { D.setPage(i).setFont('helvetica', 'normal').setFontSize(6.5).setTextColor(110).text(`Halaman ${i} dari ${n}`, W - 12, 291, { align: 'right' }); } D.save(rfkNama(M).replace(/[\\/:*?"<>|]+/g, '-') + '.pdf');
+}
+async function rfkKeExcel(M) {
+  const X = await muatExcel(), wb = new X.Workbook(), isi = (h0) => ({ type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF' + h0 } }), tepi = { style: 'thin', color: { argb: 'FF82968F' } }, kotak = { top: tepi, left: tepi, bottom: tepi, right: tepi };
+  ['rekap', 'rinci'].forEach((tab) => {
+    const K = rfkKolom(M, tab), H = rfkKepala(K, tab), J = rfkJudul(tab), n = K.length, baris = tab === 'rekap' ? M.rekap : M.rinci, awal = J.length + 3, s = wb.addWorksheet(tab === 'rekap' ? 'Rekapitulasi' : 'Rincian', { views: [{ state: 'frozen', xSplit: 3, ySplit: awal + H.length - 1 }], pageSetup: { orientation: 'landscape', paperSize: 8, fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: `${awal}:${awal + H.length - 1}`, margins: { left: .3, right: .3, top: .4, bottom: .4, header: .2, footer: .2 } } });
+    J.concat(`TAHAP ANGGARAN: ${String(S.konteks.revisi.label).toUpperCase()}   |   ${RFK_TANDA}`).forEach((t, i) => { s.mergeCells(i + 1, 1, i + 1, n); const c = s.getCell(i + 1, 1); c.value = t; c.font = { bold: true, size: i ? 10 : 13, color: { argb: i === J.length ? 'FFB3261E' : 'FF141414' } }; c.alignment = { horizontal: 'center' }; });
+    const pakai = {}; H.forEach((r, i) => { let j = 1; r.forEach((c) => { while (pakai[`${i}|${j}`]) j++; const a = awal + i; for (let y = 0; y < c.r; y++) for (let x = 0; x < c.c; x++) pakai[`${i + y}|${j + x}`] = 1; if (c.r > 1 || c.c > 1) s.mergeCells(a, j, a + c.r - 1, j + c.c - 1); s.getCell(a, j).value = c.t; j += c.c; }); });
+    for (let i = 0; i < H.length; i++) for (let j = 1; j <= n; j++) { const c = s.getCell(awal + i, j); c.fill = isi(RFK_WARNA.total); c.font = { bold: true, size: 9, color: { argb: 'FFFFFFFF' } }; c.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true }; c.border = kotak; } if (tab === 'rekap') s.getRow(awal).height = 48;
+    K.forEach((c, j) => { s.getColumn(j + 1).width = Math.max(6, c[3] * (tab === 'rekap' ? .55 : .8)); });
+    baris.forEach((x, i) => K.forEach((c, j) => { const e = s.getCell(awal + H.length + i, j + 1), v = c[1](x); e.value = ada(v) ? v : null; e.border = kotak; e.font = { size: 9, bold: x.g !== 'isi' && !(x.g === 'sub' && tab === 'rekap'), color: { argb: x.g === 'total' ? 'FFFFFFFF' : 'FF141414' } }; const w = x.g === 'isi' && c[4] ? RFK_WARNA.isian : RFK_WARNA[x.g]; if (w) e.fill = isi(w); if (c[2] === 'n') e.numFmt = '#,##0.00'; e.alignment = { vertical: 'middle', wrapText: !c[2] || c[2] === 't', horizontal: c[2] === 'n' || c[2] === 'v' ? 'right' : c[2] === 't' ? 'center' : 'left', indent: j === 2 && x.d ? x.d : 0 }; }));
+  }); await unduhBuku(wb, rfkNama(M));
+}
+
 /* ===== Ekspor tabel umum ===== */
 const FMT = { rp: '#,##0.00', pct: '0.00%', n2: '0.00' };
 async function eksporExcel(nama, lembar, konteks) {
