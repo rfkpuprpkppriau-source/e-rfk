@@ -172,85 +172,189 @@ function uraiDpa(hal) {
 }
 
 /* ===== Laporan RFK per unit: rekapitulasi dan rincian 25 kolom ===== */
-const DINAS_LENGKAP = 'DINAS PEKERJAAN UMUM, PENATAAN RUANG, PERUMAHAN, KAWASAN PERMUKIMAN DAN PERTANAHAN';
-/** daftar: [{ b: baris subkegiatan, d: DPA atau undefined, rincian: rincian dengan tanda isi }] → baris siap tampil. Uang dalam sen. */
-function susunRfk(unit, daftar) {
-  const s = Hitung.sen, bln = S.konteks.bulan, rekap = [], rinci = [], catatan = []; daftar = [...daftar].sort((x, y) => x.b.k.localeCompare(y.b.k));
-  const jml = (d) => { const o = { pagu: 0, t: null, r: null }; d.forEach(({ b }) => { const t = Hitung.rak(b, bln); o.pagu += s(b.p); if (ada(t)) o.t = (o.t || 0) + s(t); if (ada(b.sj)) o.r = (o.r || 0) + s(b.sj); }); return o; };
+const DINAS_LENGKAP = 'DINAS PEKERJAAN UMUM, PENATAAN RUANG, PERUMAHAN, KAWASAN PERMUKIMAN DAN PERTANAHAN', RFK_VERSI = '2.0.3';
+const tglLengkap = (t) => (t ? `${+t.slice(8, 10)} ${BULAN[+t.slice(5, 7) - 1]} ${t.slice(0, 4)}` : '');
+/** Dokumen kontrak satu rincian: baris pertama = dokumen terbaru (membawa nilai dan pembayaran), di bawahnya addendum lama dan kontrak awal. */
+function rfkKontrak(p, idRincian) {
+  const s = Hitung.sen, hasil = [];
+  (p.alokasi || []).filter((a) => a.id_rincian === idRincian).forEach((a) => {
+    const k = S.kontrak[a.id_kontrak]; if (!k) return;
+    const hitung = a.ikut && Hitung.kontrakDihitung(k), awal = s(k.nilai_total), nilai = hitung ? (awal ? Math.round(s(a.nilai) * (Hitung.nilaiEfektif(k) / awal)) : s(a.nilai)) : null, teks = (n, t) => `${n}${t ? ' Tanggal ' + tglLengkap(t) : ''}`;
+    const dok = [...(k.addendum || [])].sort((x, y) => String(y.tanggal).localeCompare(String(x.tanggal)) || (y.urut || 0) - (x.urut || 0)).map((d) => teks(d.nomor, d.tanggal)).concat(teks(k.nomor_spk, k.tanggal));
+    if (!hitung) dok[0] += k.status === 'batal' ? ' (putus kontrak, nilai tidak dihitung)' : ' (nilai tidak dihitung)';
+    const masa = [k.mulai ? 'Mulai ' + tglLengkap(k.mulai) : '', k.selesai ? 'Selesai ' + tglLengkap(k.selesai) : ''].filter(Boolean).join(' ');
+    dok.forEach((d, i) => hasil.push({ g: 'kontrak', awal: !i, banyak: dok.length, dok: d, metode: k.metode || '', tahap: k.tahap || 'K', penyedia: k.penyedia, masa, nilai: i ? null : nilai, bayar: i ? null : s(a.pembayaran), fisik: i || !hitung ? null : Number(a.fisik || 0) }));
+  });
+  return hasil;
+}
+/**
+ * Susun laporan satu unit. daftar: [{ b: baris subkegiatan, ada: DPA tersedia, pagu: pagu DPA, p: paket { rincian, isian, alokasi, rakRek, rakTotal, spjfRek }, st: status }]
+ * Nilai rincian memakai Hitung.laporan (rumus yang sama dengan formulir Operator); setiap induk adalah jumlah anaknya. Uang dalam sen.
+ */
+function susunRfk(unit, daftar, draft) {
+  const s = Hitung.sen, rekap = [], rinci = [], catatan = [], U = ['pagu', 'kontrak', 'target', 'real', 'basis', 'fn'], nol = () => ({ pagu: 0, kontrak: 0, target: 0, real: 0, basis: 0, fn: 0, fisik: 0 });
+  daftar = [...daftar].sort((x, y) => x.b.k.localeCompare(y.b.k)); let nIsi = 0, nKeg = 0;
+  const taruh = (x, induk) => { x.anak = []; rinci.push(x); if (induk) induk.anak.push(x); return x; };
+  const jumlah = (x) => { if (!x.anak.length) return x.v = x.v || nol(); const v = nol(); x.anak.forEach((a) => { const w = jumlah(a); U.forEach((k) => { v[k] += w[k]; }); }); v.fisik = v.basis ? v.fn / v.basis * 100 : 0; return x.v = v; };
   const kel = (d, k, n) => { const m = new Map(); d.forEach((x) => { const kode = x.b[k] || x.b.k.slice(0, k === 'pr' ? 7 : 12); if (!m.has(kode)) m.set(kode, { kode, nama: String(x.b[n] || '').toUpperCase(), d: [] }); m.get(kode).d.push(x); }); return [...m.values()]; };
-  const total = jml(daftar), P = kel(daftar, 'pr', 'np'); let nIsi = 0, nKeg = 0; const T = { g: 'total', kode: '', nama: 'TOTAL ' + unit, ...total }; rinci.push(T);
+  const T = taruh({ g: 'total', kode: '', nama: 'TOTAL ' + unit }), P = kel(daftar, 'pr', 'np');
   P.forEach((p, i) => {
-    const a = { g: 'program', kode: p.kode, nama: p.nama, ...jml(p.d) }; rekap.push({ ...a, no: String(i + 1) }); rinci.push(a);
+    const a = taruh({ g: 'program', kode: p.kode, nama: p.nama, no2: String(i + 1) }, T); rekap.push(a);
     kel(p.d, 'kg', 'ng').forEach((g, j) => {
-      nKeg++; const c = { g: 'kegiatan', kode: g.kode, nama: g.nama, ...jml(g.d) }; rekap.push({ ...c, no: `${i + 1}.${j + 1}` }); rinci.push(c);
+      nKeg++; const c = taruh({ g: 'kegiatan', kode: g.kode, nama: g.nama, no2: `${i + 1}.${j + 1}` }, a); rekap.push(c);
       g.d.forEach((x, l) => {
-        const e = { g: 'sub', kode: x.b.k, nama: x.b.n, ...jml([x]) }; rekap.push({ ...e, no: `${i + 1}.${j + 1}.${l + 1}` }); rinci.push(e);
-        if (!x.d) { if (s(x.b.p)) catatan.push(`${x.b.k} ${x.b.n}: DPA belum diunggah.`); return; }
-        if (s(x.d.pagu) !== s(x.b.p)) catatan.push(`${x.b.k} ${x.b.n}: pagu DPA berbeda dari pagu acuan.`);
-        const anak = {}; x.rincian.forEach((r) => { (anak[r.induk || ''] = anak[r.induk || ''] || []).push(r); });
-        const rek = (anak[''] || []).slice().sort((q, w) => String(q.kode).localeCompare(String(w.kode))), buka = {}, jp = {};
-        rek.forEach((r) => { const k = String(r.kode).split('.'); for (let n = 1; n < k.length; n++) { const q = k.slice(0, n).join('.'); jp[q] = (jp[q] || 0) + s(r.pagu); } });
-        const turun = (r, d) => { const isi = !!r.isi; if (r.tingkat === 'rekening' && !anak[r.id]) catatan.push(`${x.b.k} rekening ${r.kode}: tanpa rincian.`); rinci.push({ g: isi ? 'isi' : 'induk', no: isi ? ++nIsi : '', kode: r.tingkat === 'rekening' ? r.kode : '', nama: r.uraian, d, pagu: s(r.pagu), t: null, r: null, vol: isi && ada(r.volume) ? r.volume : null, sat: isi ? r.satuan || '' : '' }); if (!isi) (anak[r.id] || []).forEach((q) => turun(q, d + 1)); };
-        rek.forEach((r) => { const k = String(r.kode).split('.'); for (let n = 1; n < k.length; n++) { const q = k.slice(0, n).join('.'); if (!buka[q]) { buka[q] = 1; rinci.push({ g: 'induk', kode: q, nama: n < 3 ? (NAMA_REKENING[q] || '').toUpperCase() : NAMA_REKENING[q] || '', d: 0, pagu: jp[q], t: null, r: null }); } } turun(r, 0); });
+        const pagu = s(x.b.p), e = taruh({ g: 'sub', kode: x.b.k, nama: x.b.n, no2: `${i + 1}.${j + 1}.${l + 1}`, b: x.b, st: x.st, just: draft ? '' : (x.b.lp && x.b.lp.k) || '' }, c); rekap.push(e);
+        if (!x.p.rincian.length) { if (pagu) { catatan.push(`${x.b.k} ${x.b.n}: ${x.ada ? 'rincian DPA kosong' : 'DPA belum diunggah'}.`); e.tetap = true; e.v = { ...nol(), pagu, target: s(x.p.rakTotal), basis: pagu }; } return; }
+        if (s(x.pagu) !== pagu) catatan.push(`${x.b.k} ${x.b.n}: pagu DPA berbeda dari pagu acuan.`);
+        const H = Hitung.laporan({ rincian: x.p.rincian, isian: petaIsian(x.p.isian), alokasi: x.p.alokasi || [], kontrak: S.kontrak, rakRek: x.p.rakRek, rakTotal: x.p.rakTotal, spjfRek: x.p.spjfRek }), isian = petaIsian(x.p.isian), punya = {}, simpul = {};
+        x.p.rincian.forEach((r) => { (punya[r.induk || ''] = punya[r.induk || ''] || []).push(r); });
+        const turun = (r, d, induk) => {
+          if (r.tingkat === 'rekening' && !punya[r.id]) catatan.push(`${x.b.k} rekening ${r.kode}: tanpa rincian.`);
+          const kode = r.tingkat === 'rekening' ? r.kode : ''; if (!r.isi) { const y = taruh({ g: 'induk', kode, nama: r.uraian, d }, induk); (punya[r.id] || []).forEach((q) => turun(q, d + 1, y)); return; }
+          const o = H.nilai[r.id], q = isian[r.id] || {}, vt = ada(o.vt) ? o.vt : null, y = taruh({ g: 'isi', no: ++nIsi, kode, nama: r.uraian, d, vol: vt, sat: q.s || r.satuan || '', cf: o.cf, vr: o.cf === 'volume' ? (ada(q.v) ? Number(q.v) : null) : null, just: q.c || '', v: { ...o, fisik: o.fisik || 0 } }, induk);
+          y.kontrak = rfkKontrak(x.p, r.id); y.kontrak.forEach((k) => { k.pakaiFisik = o.cf === 'kontrak' && ada(k.nilai); if (!k.pakaiFisik) k.fisik = null; rinci.push(k); });
+        };
+        (punya[''] || []).slice().sort((q, w) => String(q.kode).localeCompare(String(w.kode))).forEach((r) => {
+          const k = String(r.kode).split('.'); let induk = e; for (let n = 1; n < k.length; n++) { const q = k.slice(0, n).join('.'); induk = simpul[q] || (simpul[q] = taruh({ g: 'induk', kode: q, nama: n < 3 ? (NAMA_REKENING[q] || '').toUpperCase() : NAMA_REKENING[q] || '', d: 0 }, induk)); } turun(r, 0, induk);
+        });
       });
     });
   });
-  rekap.push({ ...T, no: '' }); return { unit, rekap, rinci, total, nIsi, catatan, n: [P.length, nKeg, daftar.length] };
+  jumlah(T); rekap.push(T); const luar = daftar.filter((x) => x.b.bm === 'luar').reduce((a, x) => a + s(x.b.bl), 0); if (luar) catatan.push(`BLUD di luar SPJF ${rps(luar)} tidak termasuk dalam realisasi.`);
+  return { unit, draft: !!draft, rekap, rinci, total: T.v, T, nIsi, catatan, sub: rekap.filter((x) => x.g === 'sub'), spjf: daftar.some((x) => ada(x.b.sj)) ? daftar.reduce((a, x) => a + s(x.b.sj), 0) : null, n: [P.length, nKeg, daftar.length] };
 }
-const rfkU = (v) => (ada(v) ? v / 100 : null), rfkP = (a, b) => (ada(a) && b ? a / b * 100 : ada(a) ? 0 : null), rfkSisa = (x) => (ada(x.r) ? x.pagu - x.r : null);
-/** Kolom: [judul, isi, jenis, lebar mm pada A3, diisi Operator]. */
-const rfkKolom = (M, tab) => { const tahap = String(S.konteks.revisi.label).toUpperCase(), B = M.total.pagu; return tab === 'rekap' ? [
-  ['NO', (x) => x.no, '', 14], ['KODE', (x) => x.kode, '', 32], ['PROGRAM / KEGIATAN / SUBKEGIATAN', (x) => x.nama, '', 99], [`PAGU\n${tahap}\n(Rp)`, (x) => rfkU(x.pagu), 'n', 39], ['TARGET KEUANGAN\n(Rp)', (x) => rfkU(x.t), 'n', 34], ['TARGET KEUANGAN\n(%)', (x) => rfkP(x.t, x.pagu), 'n', 24], ['REALISASI KEUANGAN\n(Rp)', (x) => rfkU(x.r), 'n', 34], ['REALISASI KEUANGAN\n(%)', (x) => rfkP(x.r, x.pagu), 'n', 24], ['TARGET FISIK\n(%)', (x) => rfkP(x.t, x.pagu), 'n', 22], ['REALISASI FISIK\n(%)', () => null, 'n', 24], ['DEVIASI FISIK\n(%)', () => null, 'n', 22], ['SISA PAGU\n(Rp)', (x) => rfkU(rfkSisa(x)), 'n', 34]
+const rfkBagi = (a, b) => (b ? a / b * 100 : 0), rfkTahap = () => String(S.konteks.revisi.label).toUpperCase() + (String(S.konteks.revisi.label).includes(S.konteks.tahun) ? '' : ' ' + S.konteks.tahun);
+/** Kolom tampilan dan PDF: [judul, isi baris biasa, jenis, lebar mm pada A3, isi baris kontrak]. */
+const rfkKolom = (M, tab) => { const tahap = rfkTahap(), B = M.total.pagu, u = (k) => (x) => x.v[k] / 100, tp = (x) => rfkBagi(x.v.target, x.v.pagu), awal = (k) => (x) => (x.awal ? x[k] : ''); return tab === 'rekap' ? [
+  ['NO', (x) => x.no2 || '', '', 14], ['KODE', (x) => x.kode, '', 32], ['PROGRAM / KEGIATAN / SUBKEGIATAN', (x) => x.nama, '', 99], [`PAGU\n${tahap}\n(Rp)`, u('pagu'), 'n', 39], ['TARGET KEUANGAN\n(Rp)', u('target'), 'n', 34], ['TARGET KEUANGAN\n(%)', tp, 'n', 24], ['REALISASI KEUANGAN\n(Rp)', u('real'), 'n', 34], ['REALISASI KEUANGAN\n(%)', (x) => rfkBagi(x.v.real, x.v.pagu), 'n', 24], ['TARGET FISIK\n(%)', tp, 'n', 22], ['REALISASI FISIK\n(%)', (x) => x.v.fisik, 'n', 24], ['DEVIASI FISIK\n(%)', (x) => x.v.fisik - tp(x), 'n', 22], ['SISA PAGU\n(Rp)', (x) => (x.v.pagu - x.v.real) / 100, 'n', 34]
 ] : [
-  ['NO', (x) => x.no, '', 6], ['NOMOR REKENING', (x) => x.kode, '', 22], ['NAMA PROGRAM / KEGIATAN / SUBKEGIATAN DAN PERINCIAN SUBKEGIATAN', (x) => x.nama, '', 42], [`PAGU\n${tahap}\n(Rp)`, (x) => rfkU(x.pagu), 'n', 24], ['BOBOT (%)', (x) => rfkP(x.pagu, B), 'n', 9], ['Volume', (x) => x.vol, 'v', 10], ['Satuan', (x) => x.sat, 't', 10],
-  ['METODE\nT / PL / EP', () => '', '', 11, 1], ['TAHAP\nPD/PP/SP/K', () => '', '', 12, 1], ['NILAI KONTRAK / ADDENDUM (Rp)', () => null, 'n', 21, 1], ['NOMOR DAN TANGGAL KONTRAK / ADDENDUM', () => '', '', 23, 1], ['PENYEDIA JASA', () => '', '', 17, 1], ['MASA KONTRAK', () => '', '', 14, 1],
-  ['Keuangan (Rp)', (x) => rfkU(x.t), 'n', 23, 1], ['Terhadap pagu (%)', (x) => rfkP(x.t, x.pagu), 'n', 12], ['Keuangan (Rp)', (x) => rfkU(x.r), 'n', 23, 1], ['Terhadap pagu (%)', (x) => rfkP(x.r, x.pagu), 'n', 12], ['Sisa pagu (Rp)', (x) => rfkU(rfkSisa(x)), 'n', 23], ['Target', (x) => rfkP(x.t, x.pagu), 'n', 11], ['Realisasi', () => null, 'n', 11, 1], ['Tertimbang', () => null, 'n', 12], ['Deviasi', () => null, 'n', 11],
-  ['Volume', () => null, 'n', 10, 1], ['Satuan', () => '', '', 10, 1], ['JUSTIFIKASI', () => '', '', 25, 1]
+  ['NO', (x) => x.no, '', 6], ['NOMOR REKENING', (x) => x.kode, '', 22], ['NAMA PROGRAM / KEGIATAN / SUBKEGIATAN DAN PERINCIAN SUBKEGIATAN', (x) => x.nama, '', 42], [`PAGU\n${tahap}\n(Rp)`, u('pagu'), 'n', 24], ['BOBOT (%)', (x) => rfkBagi(x.v.pagu, B), 'n', 9], ['Volume', (x) => x.vol, 'v', 10], ['Satuan', (x) => x.sat, 't', 10],
+  ['METODE\nT / PL / EP', () => '', 't', 11, awal('metode')], ['TAHAP\nPD/PP/SP/K', () => '', 't', 12, awal('tahap')], ['NILAI KONTRAK / ADDENDUM (Rp)', (x) => (x.v.kontrak || x.g !== 'isi' ? x.v.kontrak / 100 : null), 'n', 21, (x) => (ada(x.nilai) ? x.nilai / 100 : null)], ['NOMOR DAN TANGGAL KONTRAK / ADDENDUM', () => '', '', 23, (x) => x.dok], ['PENYEDIA JASA', () => '', '', 17, awal('penyedia')], ['MASA KONTRAK', () => '', '', 14, awal('masa')],
+  ['Keuangan (Rp)', u('target'), 'n', 23], ['Terhadap pagu (%)', tp, 'n', 12], ['Keuangan (Rp)', u('real'), 'n', 23, (x) => (ada(x.bayar) ? x.bayar / 100 : null)], ['Terhadap pagu (%)', (x) => rfkBagi(x.v.real, x.v.pagu), 'n', 12], ['Sisa pagu (Rp)', (x) => (x.v.pagu - x.v.real) / 100, 'n', 23], ['Target', tp, 'n', 11], ['Realisasi', (x) => x.v.fisik, 'n', 11, (x) => x.fisik], ['Tertimbang', (x) => x.v.fisik * rfkBagi(x.v.pagu, B) / 100, 'n', 12], ['Deviasi', (x) => x.v.fisik - tp(x), 'n', 11],
+  ['Volume', (x) => (x.g === 'isi' ? rfkVolReal(x) : null), 'v', 10], ['Satuan', (x) => (x.g === 'isi' && ada(rfkVolReal(x)) ? x.sat : ''), 't', 10], ['JUSTIFIKASI', (x) => x.just || '', '', 25]
 ]; };
+const rfkVolReal = (x) => (x.cf === 'volume' ? x.vr : ada(x.vol) ? x.vol * x.v.fisik / 100 : null);
+/** Kolom krem = isian Operator. */
+const rfkKrem = (x, i) => (x.g === 'isi' ? [13, 22, 23, 24].includes(i) || (i === 19 && x.cf === 'persen') || (!x.kontrak.length && (i === 15 || (i > 6 && i < 13))) : x.g === 'kontrak' && (i === 10 || (x.awal ? (i > 6 && i < 13) || [15, 22, 23].includes(i) || (i === 19 && x.pakaiFisik) : [7, 8, 11, 12].includes(i))));
+const RFK_NOMOR = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15=(14/4)*100', '16', '17=(16/4)*100', '18=(4-16)', '19', '20', '21=(20/100*5)', '22=(20-19)', '23', '24', '25'];
 /** Kepala bertingkat tabel rincian: [teks, kolom, baris] per larik; sisanya diambil dari judul kolom. */
 const rfkKepala = (K, tab) => { const g = (t, c, r = 1) => ({ t, c, r }), j = (i, r = 1) => g(K[i][0], 1, r); return tab === 'rekap' ? [K.map((_, i) => j(i))] : [
   [j(0, 3), j(1, 3), j(2, 3), j(3, 3), j(4, 3), g('TARGET KINERJA', 2), g('PENGADAAN BARANG / JASA', 2), g('DATA KONTRAK', 4), g('PROGRES KUMULATIF', 9), g('CAPAIAN KINERJA', 2), j(24, 3)],
   [5, 6, 7, 8, 9, 10, 11, 12].map((i) => j(i, 2)).concat(g('TARGET KEUANGAN', 2), g('REALISASI KEUANGAN', 3), g('PERSENTASE FISIK (%)', 4), j(22, 2), j(23, 2)),
   [13, 14, 15, 16, 17, 18, 19, 20, 21].map((i) => j(i)),
-  K.map((_, i) => g(String(i + 1), 1))
+  RFK_NOMOR.map((t) => g(t, 1))
 ]; };
-const rfkJudul = (tab) => { const k = S.konteks, t = `STATUS S/D ${tgl(k.tanggal).toUpperCase()}`; return tab === 'rekap' ? ['REKAPITULASI REALISASI FISIK DAN KEUANGAN', `${DINAS_LENGKAP} - ${RFK.model.unit}`, `TAHUN ANGGARAN ${k.tahun} - ${t}`] : ['LAPORAN REALISASI FISIK DAN KEUANGAN PELAKSANAAN PROGRAM/KEGIATAN/SUBKEGIATAN', `BELANJA APBD PROVINSI RIAU TAHUN ANGGARAN ${k.tahun}`, `${DINAS_LENGKAP} - ${RFK.model.unit}`, t]; };
-const RFK_TANDA = 'PRATINJAU DARI DRAFT DPA, BELUM DIPUBLIKASIKAN', RFK_WARNA = { total: '123B36', program: '3E8E7E', kegiatan: 'A9CDB8', sub: 'E4EEEA', isian: 'FDE9D9' };
-const rfkTeks = (c, x) => { const v = c[1](x); return !ada(v) ? '' : c[2] === 'n' ? nf2.format(v) : c[2] === 'v' ? new Intl.NumberFormat('id-ID', { maximumFractionDigits: 6 }).format(v) : String(v); };
+const rfkJudul = (M, tab) => { const k = S.konteks, t = `STATUS S/D ${tglLengkap(k.tanggal).toUpperCase()}`; return tab === 'rekap' ? ['REKAPITULASI REALISASI FISIK DAN KEUANGAN', `${DINAS_LENGKAP} — ${M.unit}`, `TAHUN ANGGARAN ${k.tahun} • ${t}`] : ['LAPORAN REALISASI FISIK DAN KEUANGAN PELAKSANAAN PROGRAM/KEGIATAN/SUBKEGIATAN', `BELANJA APBD PROVINSI RIAU TAHUN ANGGARAN ${k.tahun}`, `${DINAS_LENGKAP} — ${M.unit}`, t]; };
+const RFK_TANDA = 'PRATINJAU DARI DRAFT DPA, BELUM DIPUBLIKASIKAN', RFK_WARNA = { total: '123B36', program: '3E8E7E', kegiatan: 'A9CDB8', sub: 'E4EEEA', isian: 'FDE9D9' }, nfV = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 6 });
+const rfkTeks = (c, x) => { const v = x.g === 'kontrak' ? (c[4] ? c[4](x) : null) : c[1](x); return !ada(v) ? '' : c[2] === 'n' ? nf2.format(Math.abs(v) < 5e-7 ? 0 : v) : c[2] === 'v' ? nfV.format(v) : String(v); };
 function tabelRfk(M, tab) {
-  const K = rfkKolom(M, tab), baris = tab === 'rekap' ? M.rekap : M.rinci, L = K.map((c, i) => Math.max(i === 1 ? 150 : c[2] === 'n' && c[3] > 20 ? 140 : 44, Math.round(c[3] * (tab === 'rekap' ? 3.8 : 6))));
-  return h`<div class="gulir rfk-gulir" tabindex="0" role="region" aria-label="Pratinjau ${tab === 'rekap' ? 'rekapitulasi' : 'rincian'} RFK"><table class="rfk rfk-${tab}" style="width:${L.reduce((a, b) => a + b, 0)}px"><colgroup>${L.map((w) => h`<col style="width:${w}px">`)}</colgroup><thead>${rfkKepala(K, tab).map((r) => h`<tr>${r.map((c) => h`<th colspan="${c.c}" rowspan="${c.r}">${c.t}</th>`)}</tr>`)}</thead><tbody>${baris.map((x) => h`<tr class="g-${x.g}">${K.map((c, i) => h`<td class="${c[2] === 'n' || c[2] === 'v' ? 'num' : ''} ${x.g === 'isi' && c[4] ? 'krem' : ''}" ${i === 2 && x.d ? h`style="padding-left:${6 + x.d * 12}px"` : ''}>${rfkTeks(c, x)}</td>`)}</tr>`)}</tbody></table></div>`;
+  const K = rfkKolom(M, tab), baris = tab === 'rekap' ? M.rekap : M.rinci, L = K.map((c, i) => Math.max(i === 1 ? 150 : c[2] === 'n' && c[3] > 20 ? 140 : tab === 'rinci' && [14, 16, 20].includes(i) ? 90 : 44, Math.round(c[3] * (tab === 'rekap' ? 3.8 : 6))));
+  return h`<div class="gulir rfk-gulir" tabindex="0" role="region" aria-label="${tab === 'rekap' ? 'Rekapitulasi' : 'Rincian'} RFK"><table class="rfk rfk-${tab}" style="width:${L.reduce((a, b) => a + b, 0)}px"><colgroup>${L.map((w) => h`<col style="width:${w}px">`)}</colgroup><thead>${rfkKepala(K, tab).map((r) => h`<tr>${r.map((c) => h`<th colspan="${c.c}" rowspan="${c.r}">${c.t}</th>`)}</tr>`)}</thead><tbody>${baris.map((x) => h`<tr class="g-${x.g}">${K.map((c, i) => h`<td class="${c[2] === 'n' || c[2] === 'v' ? 'num' : ''} ${tab === 'rinci' && rfkKrem(x, i) ? 'krem' : ''}" ${i === 2 && x.d ? h`style="padding-left:${6 + x.d * 12}px"` : ''}>${rfkTeks(c, x)}</td>`)}</tr>`)}</tbody></table></div>`;
 }
-const rfkNama = (M) => `PRATINJAU DETAIL RFK ${M.unit} - ${S.konteks.tanggal}`;
+const rfkNama = (M) => `${M.draft ? 'PRATINJAU ' : ''}DETAIL RFK ${M.unit.replace(/[^A-Za-z0-9.]+/g, '_')} - ${S.konteks.tanggal}`;
 async function rfkKePdf(M) {
   await pustaka('jspdf.umd.min.js'); await pustaka('jspdf.plugin.autotable.min.js'); const D = new window.jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a3', compress: true }), rgb = (h0) => [0, 2, 4].map((i) => parseInt(h0.slice(i, i + 2), 16)), W = 420;
   const bersih = (t) => String(t).replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/[\u2010-\u2015]/g, '-').replace(/\u2022/g, '\u00b7').replace(/\u00a0/g, ' ').replace(/\u2264/g, '<=').replace(/\u2265/g, '>=').replace(/[^\n\x20-\x7e\xa1-\xff]/g, ' ');
   ['rekap', 'rinci'].forEach((tab, ke) => {
-    if (ke) D.addPage(); const K = rfkKolom(M, tab), baris = tab === 'rekap' ? M.rekap : M.rinci, J = rfkJudul(tab), lebar = K.reduce((a, c) => a + c[3], 0), kiri = (W - lebar) / 2, u = (v) => (ada(v) ? nf2.format(v) : '-'), T = M.total;
+    if (ke) D.addPage(); const K = rfkKolom(M, tab), baris = tab === 'rekap' ? M.rekap : M.rinci, J = rfkJudul(M, tab), lebar = K.reduce((a, c) => a + c[3], 0), kiri = (W - lebar) / 2, u = (v) => nf2.format(v), T = M.total;
     const atas = () => {
       let y = 10; J.forEach((t, i) => { D.setFont('helvetica', 'bold').setFontSize(i ? 7.5 : 10.5).setTextColor(20).text(bersih(t), W / 2, y, { align: 'center' }); y += i ? 4 : 5; });
-      D.setFontSize(6.5).text('TAHAP ANGGARAN: ' + bersih(S.konteks.revisi.label).toUpperCase(), kiri, y); D.setTextColor(179, 38, 30).text(RFK_TANDA, W - kiri, y, { align: 'right' }); D.setTextColor(20);
-      if (tab === 'rinci') { y += 3; const k = [['PROGRAM', M.n[0]], ['KEGIATAN', M.n[1]], ['SUBKEGIATAN', M.n[2]], ['PAGU BIDANG/UPT (Rp)', u(rfkU(T.pagu))], ['TARGET KEUANGAN (Rp)', u(rfkU(T.t))], ['REALISASI KEUANGAN (Rp)', u(rfkU(T.r))], ['TARGET FISIK (%)', u(rfkP(T.t, T.pagu))], ['REALISASI FISIK (%)', '-']], w = lebar / k.length; D.setFillColor(...rgb(RFK_WARNA.sub)).rect(kiri, y, lebar, 9, 'F'); k.forEach(([a, b], i) => { D.setFont('helvetica', 'normal').setFontSize(5.5).text(a, kiri + w * (i + .5), y + 3.2, { align: 'center' }); D.setFont('helvetica', 'bold').setFontSize(8).text(String(b), kiri + w * (i + .5), y + 7.2, { align: 'center' }); }); }
+      D.setFontSize(6.5).text('TAHAP ANGGARAN: ' + bersih(rfkTahap()), kiri, y); if (M.draft) D.setTextColor(179, 38, 30).text(RFK_TANDA, W - kiri, y, { align: 'right' }); D.setTextColor(20);
+      if (tab === 'rinci') { y += 3; const k = [['PROGRAM', M.n[0]], ['KEGIATAN', M.n[1]], ['SUBKEGIATAN', M.n[2]], ['PAGU BIDANG/UPT (Rp)', u(T.pagu / 100)], ['TARGET KEUANGAN (Rp)', u(T.target / 100)], ['REALISASI KEUANGAN (Rp)', u(T.real / 100)], ['TARGET FISIK (%)', u(rfkBagi(T.target, T.pagu))], ['REALISASI FISIK (%)', u(T.fisik)]], w = lebar / k.length; D.setFillColor(...rgb(RFK_WARNA.sub)).rect(kiri, y, lebar, 9, 'F'); k.forEach(([a, b], i) => { D.setFont('helvetica', 'normal').setFontSize(5.5).text(a, kiri + w * (i + .5), y + 3.2, { align: 'center' }); D.setFont('helvetica', 'bold').setFontSize(8).text(String(b), kiri + w * (i + .5), y + 7.2, { align: 'center' }); }); }
     };
     D.autoTable({ startY: tab === 'rekap' ? 28 : 41, margin: { top: tab === 'rekap' ? 28 : 41, left: kiri, right: kiri, bottom: 12 }, theme: 'grid', rowPageBreak: 'avoid', tableWidth: lebar,
       head: rfkKepala(K, tab).map((r) => r.map((c) => ({ content: bersih(c.t), colSpan: c.c, rowSpan: c.r }))), body: baris.map((x) => K.map((c) => bersih(rfkTeks(c, x)))),
       styles: { font: 'helvetica', fontSize: tab === 'rekap' ? 7 : 5, cellPadding: tab === 'rekap' ? .9 : { top: .8, bottom: .8, left: .5, right: .5 }, overflow: 'linebreak', lineColor: [130, 150, 146], lineWidth: .1, textColor: 20, valign: 'middle' }, headStyles: { fillColor: rgb(RFK_WARNA.total), textColor: 255, halign: 'center', fontStyle: 'bold', fontSize: tab === 'rekap' ? 7 : 5 },
       columnStyles: Object.fromEntries(K.map((c, i) => [i, { cellWidth: c[3], halign: c[2] === 'n' || c[2] === 'v' ? 'right' : c[2] === 't' ? 'center' : 'left' }])),
-      didParseCell: (d) => { if (d.section !== 'body') return; const x = baris[d.row.index], g = x.g; if (RFK_WARNA[g]) d.cell.styles.fillColor = rgb(RFK_WARNA[g]); if (g === 'total') d.cell.styles.textColor = 255; if (g !== 'isi' && !(g === 'sub' && tab === 'rekap')) d.cell.styles.fontStyle = 'bold'; if (g === 'isi' && K[d.column.index][4]) d.cell.styles.fillColor = rgb(RFK_WARNA.isian); if (d.column.index === 2 && x.d) d.cell.styles.cellPadding = { top: .8, bottom: .8, right: .5, left: .5 + x.d * 1.6 }; }, didDrawPage: atas });
+      didParseCell: (d) => {
+        const i = d.column.index; if (d.section === 'head') { if (tab === 'rinci' && d.row.index === 3) { d.cell.styles.fontSize = 3.8; d.cell.styles.cellPadding = { top: .6, bottom: .6, left: .1, right: .1 }; } return; } if (d.section !== 'body') return; const x = baris[d.row.index], g = x.g;
+        if (RFK_WARNA[g]) d.cell.styles.fillColor = rgb(RFK_WARNA[g]); if (g === 'total') d.cell.styles.textColor = 255; if (g !== 'isi' && g !== 'kontrak' && !(g === 'sub' && tab === 'rekap')) d.cell.styles.fontStyle = 'bold'; if (tab === 'rinci' && rfkKrem(x, i)) d.cell.styles.fillColor = rgb(RFK_WARNA.isian); if (i === K.length - (tab === 'rekap' ? 2 : 4) && g !== 'total' && K[i][1] && g !== 'kontrak' && K[i][1](x) < -5e-7) d.cell.styles.textColor = [139, 29, 29]; if (i === 2 && x.d) d.cell.styles.cellPadding = { top: .8, bottom: .8, right: .5, left: .5 + x.d * 1.6 };
+      }, didDrawPage: atas });
   });
-  const n = D.getNumberOfPages(); for (let i = 1; i <= n; i++) { D.setPage(i).setFont('helvetica', 'normal').setFontSize(6.5).setTextColor(110).text(`Halaman ${i} dari ${n}`, W - 12, 291, { align: 'right' }); } D.save(rfkNama(M).replace(/[\\/:*?"<>|]+/g, '-') + '.pdf');
+  const n = D.getNumberOfPages(); for (let i = 1; i <= n; i++) { D.setPage(i).setFont('helvetica', 'normal').setFontSize(6.5).setTextColor(110).text(`Halaman ${i} dari ${n}`, W - 12, 291, { align: 'right' }); } D.save(rfkNama(M) + '.pdf');
 }
-async function rfkKeExcel(M) {
-  const X = await muatExcel(), wb = new X.Workbook(), isi = (h0) => ({ type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF' + h0 } }), tepi = { style: 'thin', color: { argb: 'FF82968F' } }, kotak = { top: tepi, left: tepi, bottom: tepi, right: tepi };
-  ['rekap', 'rinci'].forEach((tab) => {
-    const K = rfkKolom(M, tab), H = rfkKepala(K, tab), J = rfkJudul(tab), n = K.length, baris = tab === 'rekap' ? M.rekap : M.rinci, awal = J.length + 3, s = wb.addWorksheet(tab === 'rekap' ? 'Rekapitulasi' : 'Rincian', { views: [{ state: 'frozen', xSplit: 3, ySplit: awal + H.length - 1 }], pageSetup: { orientation: 'landscape', paperSize: 8, fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: `${awal}:${awal + H.length - 1}`, margins: { left: .3, right: .3, top: .4, bottom: .4, header: .2, footer: .2 } } });
-    J.concat(`TAHAP ANGGARAN: ${String(S.konteks.revisi.label).toUpperCase()}   |   ${RFK_TANDA}`).forEach((t, i) => { s.mergeCells(i + 1, 1, i + 1, n); const c = s.getCell(i + 1, 1); c.value = t; c.font = { bold: true, size: i ? 10 : 13, color: { argb: i === J.length ? 'FFB3261E' : 'FF141414' } }; c.alignment = { horizontal: 'center' }; });
-    const pakai = {}; H.forEach((r, i) => { let j = 1; r.forEach((c) => { while (pakai[`${i}|${j}`]) j++; const a = awal + i; for (let y = 0; y < c.r; y++) for (let x = 0; x < c.c; x++) pakai[`${i + y}|${j + x}`] = 1; if (c.r > 1 || c.c > 1) s.mergeCells(a, j, a + c.r - 1, j + c.c - 1); s.getCell(a, j).value = c.t; j += c.c; }); });
-    for (let i = 0; i < H.length; i++) for (let j = 1; j <= n; j++) { const c = s.getCell(awal + i, j); c.fill = isi(RFK_WARNA.total); c.font = { bold: true, size: 9, color: { argb: 'FFFFFFFF' } }; c.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true }; c.border = kotak; } if (tab === 'rekap') s.getRow(awal).height = 48;
-    K.forEach((c, j) => { s.getColumn(j + 1).width = Math.max(6, c[3] * (tab === 'rekap' ? .55 : .8)); });
-    baris.forEach((x, i) => K.forEach((c, j) => { const e = s.getCell(awal + H.length + i, j + 1), v = c[1](x); e.value = ada(v) ? v : null; e.border = kotak; e.font = { size: 9, bold: x.g !== 'isi' && !(x.g === 'sub' && tab === 'rekap'), color: { argb: x.g === 'total' ? 'FFFFFFFF' : 'FF141414' } }; const w = x.g === 'isi' && c[4] ? RFK_WARNA.isian : RFK_WARNA[x.g]; if (w) e.fill = isi(w); if (c[2] === 'n') e.numFmt = '#,##0.00'; e.alignment = { vertical: 'middle', wrapText: !c[2] || c[2] === 't', horizontal: c[2] === 'n' || c[2] === 'v' ? 'right' : c[2] === 't' ? 'center' : 'left', indent: j === 2 && x.d ? x.d : 0 }; }));
-  }); await unduhBuku(wb, rfkNama(M));
+/**
+ * Excel tiga lembar (REKAP RFK, DETAIL RFK, VALIDASI). Hanya angka DPA dan isian Operator yang berupa nilai; semua yang lain rumus.
+ * Hasil rumus ikut disimpan supaya angka tetap tampil di pratinjau ponsel yang tidak menghitung ulang.
+ */
+async function bukuRfk(M) {
+  const X = await muatExcel(), wb = new X.Workbook(), D0 = "'DETAIL RFK'!", tahap = rfkTahap(), JD = rfkJudul(M, 'rinci'), JR = rfkJudul(M, 'rekap'), RP = '#,##0.00', PC = '0.00', HITAM = 'FF111111';
+  wb.calcProperties.fullCalcOnLoad = true; wb.creator = 'E-RFK Detail';
+  const cetak = (baris) => ({ orientation: 'landscape', paperSize: 8, fitToPage: true, fitToWidth: 1, fitToHeight: 0, ...(baris ? { printTitlesRow: baris } : {}), margins: { left: .3, right: .3, top: .4, bottom: .4, header: .2, footer: .2 } }), kaki = { oddFooter: `&C${M.draft ? 'PRATINJAU  ' : ''}Halaman &P dari &N` };
+  const R = wb.addWorksheet('REKAP RFK', { properties: { tabColor: { argb: 'FF92CDDC' } }, views: [{ state: 'frozen', ySplit: 6, showGridLines: false, zoomScale: 75 }], pageSetup: cetak('6:6'), headerFooter: kaki }), S1 = wb.addWorksheet('DETAIL RFK', { views: [{ state: 'frozen', ySplit: 17, showGridLines: false, zoomScale: 75 }], pageSetup: cetak('14:17'), headerFooter: kaki }), V = wb.addWorksheet('VALIDASI', { views: [{ state: 'frozen', ySplit: 1, showGridLines: false, zoomScale: 75 }], pageSetup: cetak(), headerFooter: kaki });
+  const isi = {}, warna = (w) => isi[w] || (isi[w] = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF' + w } }), tepi = { style: 'thin', color: { argb: 'FF839095' } }, KT = { top: tepi, left: tepi, bottom: tepi, right: tepi }, bawah = { bottom: tepi }, huruf = {}, F = (size, bold, color = HITAM) => huruf[size + '|' + bold + color] || (huruf[size + '|' + bold + color] = { name: 'Arial Narrow', size, bold: !!bold, color: { argb: color } });
+  const rata = {}, AL = (horizontal, wrapText = false, vertical = 'middle') => rata[horizontal + wrapText + vertical] || (rata[horizontal + wrapText + vertical] = { horizontal, vertical, wrapText }), rumus = (formula, result) => ({ formula, result: result || 0 });
+  const jml = (kol, daftar) => { if (!daftar.length) return '0'; const b = []; for (let i = 0; i < daftar.length; i += 200) b.push(`SUM(${daftar.slice(i, i + 200).map((r) => kol + r).join(',')})`); return b.join('+'); };
+  const tulis = (s, a, v, f, al, w, b, fmt) => { const c = s.getCell(a); c.value = v; c.font = f; c.alignment = al; if (w) c.fill = warna(w); if (b) c.border = b; if (fmt) c.numFmt = fmt; return c; }, gabung = (s, r, ...x) => { s.mergeCells(r); return tulis(s, r.split(':')[0], ...x); };
+
+  /* --- DETAIL RFK --- */
+  let r = 18; M.rinci.forEach((x) => { x.r = r++; }); const akhir = r - 1, prog = M.T.anak.map((x) => x.r), t = M.total, lebar = [2.13, 5.13, 23, 35.13, 2.13, 2.13, 2.13, 23.88, 8.88, 10.13, 10.13, 10.75, 12.63, 22.63, 25.13, 18.88, 15.13, 24, 13.88, 24, 13.88, 24, 11.38, 11.38, 13.88, 12.63, 11.38, 11.38, 27.63, 24, 22.63, 14.5, 24, 12.63, 24, 13.88, 24]; lebar.forEach((w, i) => { S1.getColumn(i + 1).width = w; });
+  JD.forEach((v, i) => { gabung(S1, `B${i + 1}:AC${i + 1}`, v, F(i ? 12 : 15, 1), AL('center', true)); S1.getRow(i + 1).height = i ? 18.75 : 22.5; });
+  gabung(S1, 'B5:F5', 'TAHAP ANGGARAN', F(10, 1), AL('center'), null, bawah); gabung(S1, 'G5:AC5', tahap, F(11, 1), AL('center'), null, bawah); if (M.draft) gabung(S1, 'B6:AC6', RFK_TANDA, F(12, 1, 'FFB3261E'), AL('center'));
+  const kotak = (y, daftar, w) => { daftar.forEach(([a, z, n, v, fmt]) => { gabung(S1, `${a}${y}:${z}${y}`, n, F(11, 1), AL('center'), null, { top: tepi }); gabung(S1, `${a}${y + 1}:${z}${y + 1}`, v, F(16, 1), AL('center'), w, bawah, fmt); }); [y, y + 1].forEach((q) => { S1.getRow(q).height = 20.25; }); };
+  kotak(7, [['B', 'I', 'PROGRAM', M.n[0]], ['J', 'Q', 'KEGIATAN', M.n[1]], ['R', 'AC', 'SUBKEGIATAN', M.n[2]]]);
+  kotak(10, [['B', 'H', 'PAGU BIDANG/UPT (Rp)', rumus(jml('H', prog), t.pagu / 100), RP], ['I', 'N', 'TARGET KEUANGAN (Rp)', rumus(jml('R', prog), t.target / 100), RP], ['O', 'R', 'REALISASI KEUANGAN (Rp)', rumus(jml('T', prog), t.real / 100), RP], ['S', 'W', 'TARGET FISIK (%)', rumus(`IFERROR(${jml('R', prog)}/${jml('H', prog)}*100,0)`, rfkBagi(t.target, t.pagu)), PC], ['X', 'AC', 'REALISASI FISIK (%)', rumus(`IFERROR(${jml('AK', prog)}/${jml('AD', prog)}*100,0)`, t.fisik), PC]], RFK_WARNA.sub);
+  const kepala = [['B14:B16', 'NO'], ['C14:C16', 'NOMOR\nREKENING'], ['D14:G16', 'NAMA PROGRAM / KEGIATAN / SUBKEGIATAN\nDAN PERINCIAN SUBKEGIATAN'], ['H14:H16', `PAGU\n${tahap}\n(Rp)`], ['I14:I16', 'BOBOT\n(%)'], ['J14:K14', 'TARGET KINERJA'], ['L14:M14', 'PENGADAAN\nBARANG / JASA'], ['N14:Q14', 'DATA KONTRAK'], ['R14:Z14', 'PROGRES KUMULATIF'], ['AA14:AB14', 'CAPAIAN KINERJA'], ['AC14:AC16', 'JUSTIFIKASI'], ['AD14:AK14', 'DASAR PERHITUNGAN KONTRAK DAN FISIK'],
+    ['J15:J16', 'Volume'], ['K15:K16', 'Satuan'], ['L15:L16', 'METODE\nT / PL / EP'], ['M15:M16', 'TAHAP\nPD / PP / SP / K'], ['N15:N16', 'NILAI KONTRAK /\nADDENDUM (Rp)'], ['O15:O16', 'NOMOR DAN TANGGAL\nKONTRAK / ADDENDUM'], ['P15:P16', 'PENYEDIA JASA'], ['Q15:Q16', 'MASA KONTRAK'], ['R15:S15', 'TARGET KEUANGAN'], ['T15:V15', 'REALISASI KEUANGAN'], ['W15:Z15', 'PERSENTASE FISIK (%)'], ['AA15:AA16', 'Volume'], ['AB15:AB16', 'Satuan'], ['AD15:AD16', 'BASIS AKTIF\n(Rp)'], ['AE15:AE16', 'SISA TENDER\n(Rp)'], ['AF15:AG15', 'REALISASI KEUANGAN\nTERHADAP BASIS'], ['AH15:AI15', 'TARGET FISIK /\nKEUANGAN'], ['AJ15:AK15', 'REALISASI FISIK\nTERHADAP BASIS'],
+    ...Object.entries({ R: 'Keuangan\n(Rp)', S: 'Terhadap\npagu (%)', T: 'Keuangan\n(Rp)', U: 'Terhadap\npagu (%)', V: 'Sisa pagu\n(Rp)', W: 'Target', X: 'Realisasi', Y: 'Tertimbang', Z: 'Deviasi', AF: '(%)', AG: '(Rp)', AH: '(%)', AI: '(Rp)', AJ: '(%)', AK: '(Rp)' }).map(([k, v]) => [k + 16, v])];
+  const dasar = (a) => /^A[D-K]\d/.test(a); kepala.forEach(([a, v]) => { if (a.includes(':')) S1.mergeCells(a); S1.getCell(a.split(':')[0]).value = v; }); S1.mergeCells('D17:G17');
+  ['B', 'C', 'D', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z', 'AA', 'AB', 'AC', 'AD', 'AE', 'AF', 'AG', 'AH', 'AI', 'AJ', 'AK'].forEach((k, i) => { S1.getCell(k + 17).value = i < 25 ? (/=/.test(RFK_NOMOR[i]) ? RFK_NOMOR[i] : i + 1) : [26, '27=(4-26)', '28=(16/26)*100', '29=16', '30=19', '31=14', 32, '33=(32/100)*26'][i - 25]; });
+  for (let q = 14; q < 18; q++) for (let c = 2; c < 38; c++) { const e = S1.getCell(q, c), d = dasar(e.address); e.font = F(q === 17 ? 9 : 11, 1, d ? HITAM : 'FFFFFFFF'); e.fill = warna(d ? 'FFFFFF' : RFK_WARNA.total); e.alignment = AL('center', q < 17); e.border = KT; } [30, 37.5, 33, 20.25].forEach((q, i) => { S1.getRow(14 + i).height = q; });
+  const KH = ['B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z', 'AA', 'AB', 'AC', 'AD', 'AE', 'AF', 'AG', 'AH', 'AI', 'AJ', 'AK'], UANG = new Set(['H', 'N', 'R', 'T', 'V', 'AD', 'AE', 'AG', 'AI', 'AK']), PERSEN = new Set(['I', 'S', 'U', 'W', 'X', 'Y', 'Z', 'AF', 'AH', 'AJ']), TENGAH = new Set(['K', 'L', 'M', 'AB']), nbsp = '\u00a0\u00a0\u00a0\u00a0';
+  const KREM_ISI = new Set(['R', 'X', 'AA', 'AB', 'AC']), KREM_KOSONG = new Set(['L', 'M', 'N', 'O', 'P', 'Q', 'T']), baris = (n, l) => Math.max(1, Math.ceil(String(n || '').length / l));
+  M.rinci.forEach((x) => {
+    const q = x.r, g = x.g, K = {}, tebal = g !== 'isi' && g !== 'kontrak', dasarW = RFK_WARNA[g] && g !== 'isi' ? RFK_WARNA[g] : 'FFFFFF'; S1.mergeCells(`D${q}:G${q}`);
+    if (g === 'kontrak') { K.O = x.dok; if (x.awal) { K.L = x.metode || null; K.M = x.tahap; K.N = ada(x.nilai) ? x.nilai / 100 : null; K.P = x.penyedia; K.Q = x.masa || null; K.T = x.bayar / 100; if (x.pakaiFisik) K.X = x.fisik; if (x.banyak > 1) ['L', 'M', 'P', 'Q'].forEach((k) => S1.mergeCells(`${k}${q}:${k}${q + x.banyak - 1}`)); } } else {
+      const v = x.v, a = x.anak.map((y) => y.r), bobot = rfkBagi(v.pagu, t.pagu), tp = rfkBagi(v.target, v.pagu), tj = (k, f) => rumus(a.length ? jml(k, a) : '0', v[f] / 100), kr = x.kontrak && x.kontrak.length ? [x.kontrak[0].r, x.kontrak[x.kontrak.length - 1].r] : null, pilihKr = kr ? x.kontrak.map((y) => y.r) : [];
+      K.C = x.kode || null; K.D = (g === 'isi' && x.d ? nbsp : '') + x.nama; K.I = rumus(`IFERROR(H${q}/$H$18*100,0)`, bobot);
+      if (g === 'isi') {
+        K.B = x.no; K.H = v.pagu / 100; K.J = x.vol; K.K = x.sat || null; K.N = kr ? rumus(jml('N', pilihKr), v.kontrak / 100) : null; K.R = v.target / 100; K.T = kr ? rumus(jml('T', pilihKr), v.real / 100) : v.real / 100; K.AC = x.just || null;
+        K.X = x.cf === 'kontrak' && kr ? rumus(`IFERROR(SUMPRODUCT(N${kr[0]}:N${kr[1]},X${kr[0]}:X${kr[1]})/N${q},0)`, v.fisik) : x.cf === 'volume' ? rumus(`IFERROR(AA${q}/J${q}*100,0)`, v.fisik) : v.fisik;
+        if (x.cf === 'volume') K.AA = x.vr; else if (ada(x.vol)) K.AA = rumus(`J${q}*X${q}/100`, x.vol * v.fisik / 100); if (K.AA !== undefined && x.sat) K.AB = x.sat;
+        K.AD = rumus(`IF(N${q}>0,N${q},H${q})`, v.basis / 100); K.AJ = rumus('X' + q, v.fisik); K.AK = rumus(`AJ${q}/100*AD${q}`, v.fn / 100);
+      } else if (x.tetap) { K.H = v.pagu / 100; K.N = 0; K.R = v.target / 100; K.T = 0; K.AC = 'Belum ada rincian DPA'; K.X = rumus('AJ' + q, 0); K.AD = rumus(`IF(N${q}>0,N${q},H${q})`, v.basis / 100); K.AJ = rumus(`IFERROR(AK${q}/AD${q}*100,0)`, 0); K.AK = 0; } else {
+        K.H = tj('H', 'pagu'); K.N = tj('N', 'kontrak'); K.R = tj('R', 'target'); K.T = tj('T', 'real'); K.AD = tj('AD', 'basis'); K.AK = tj('AK', 'fn'); K.X = rumus('AJ' + q, v.fisik); K.AJ = rumus(`IFERROR(AK${q}/AD${q}*100,0)`, v.fisik); if (x.just) K.AC = x.just;
+      }
+      K.S = rumus(`IFERROR(R${q}/H${q}*100,0)`, tp); K.U = rumus(`IFERROR(T${q}/H${q}*100,0)`, rfkBagi(v.real, v.pagu)); K.V = rumus(`H${q}-T${q}`, (v.pagu - v.real) / 100); K.W = rumus('S' + q, tp); K.Y = rumus(`X${q}/100*I${q}`, v.fisik * bobot / 100); K.Z = rumus(`X${q}-W${q}`, v.fisik - tp);
+      K.AE = rumus(`H${q}-AD${q}`, (v.pagu - v.basis) / 100); K.AF = rumus(`IFERROR(AG${q}/AD${q}*100,0)`, rfkBagi(v.real, v.basis)); K.AG = rumus('T' + q, v.real / 100); K.AH = rumus('W' + q, tp); K.AI = rumus('R' + q, v.target / 100);
+    }
+    const susulan = g === 'kontrak' && !x.awal; KH.forEach((k) => {
+      if (susulan && (k === 'L' || k === 'M' || k === 'P' || k === 'Q')) return; if (k === 'E' || k === 'F' || k === 'G') return; const c = S1.getCell(k + q), terang = tebal && (k === 'AF' || k === 'AH' || k === 'AJ'); if (K[k] !== undefined && K[k] !== null) c.value = K[k];
+      c.font = F(12, tebal, g === 'total' && !terang ? 'FFFFFFFF' : HITAM); c.border = KT;
+      const krem = g === 'isi' ? (KREM_ISI.has(k) && !(k === 'X' && x.cf !== 'persen')) || (!x.kontrak.length && KREM_KOSONG.has(k)) : g === 'kontrak' && (k === 'O' || (x.awal && (KREM_KOSONG.has(k) || k === 'AA' || k === 'AB' || (k === 'X' && x.pakaiFisik))));
+      c.fill = warna(krem ? RFK_WARNA.isian : terang ? (k === 'AF' ? 'FFFFFF' : RFK_WARNA.sub) : dasarW);
+      if (UANG.has(k)) c.numFmt = RP; else if (PERSEN.has(k)) c.numFmt = PC; else if (k === 'C') c.numFmt = '@'; else if (k === 'J' || k === 'AA') c.numFmt = 'General';
+      c.alignment = UANG.has(k) || PERSEN.has(k) || k === 'J' || k === 'AA' ? AL('right') : TENGAH.has(k) ? AL('center', true) : AL('left', k !== 'C');
+    });
+    const n = g === 'kontrak' ? Math.max(baris(x.dok, 20), x.awal && x.banyak === 1 ? baris(x.penyedia, 14) : 1, x.awal && x.banyak < 3 ? Math.ceil(baris(x.masa, 9) / x.banyak) : 1) : Math.max(baris(x.nama, /[a-z]/.test(x.nama) ? 31 : 25), baris(x.just, 24)); S1.getRow(q).height = Math.min(400, 8.25 + 14.25 * n);
+  });
+  S1.addConditionalFormatting({ ref: `Z19:Z${akhir}`, rules: [{ type: 'expression', priority: 1, formulae: ['AND(ISNUMBER(Z19),ROUND(Z19,2)<0)'], style: { font: { color: { argb: 'FF8B1D1D' } } } }] }); S1.addConditionalFormatting({ ref: 'Z18', rules: [{ type: 'cellIs', operator: 'lessThan', priority: 2, formulae: [0], style: { font: { color: { argb: 'FFFFC7C7' } } } }] });
+
+  /* --- REKAP RFK --- */
+  [8.88, 22, 62.63, 24.5, 24, 15.13, 24, 15.13, 13.88, 15.13, 13.88, 24].forEach((w, i) => { R.getColumn(i + 1).width = w; });
+  JR.forEach((v, i) => { gabung(R, `A${i + 1}:L${i + 1}`, v, F(i ? 11 : 15, 1), AL('center', true)); R.getRow(i + 1).height = i ? 18 : 24; }); gabung(R, 'A4:C4', 'TAHAP ANGGARAN', F(11, 1), AL('center')); gabung(R, 'D4:L4', tahap, F(11, 1), AL('center')); R.getRow(4).height = 18; if (M.draft) gabung(R, 'A5:L5', RFK_TANDA, F(11, 1, 'FFB3261E'), AL('center'));
+  rfkKolom(M, 'rekap').forEach((c, i) => tulis(R, kolomHuruf(i) + 6, c[0], F(11, 1, 'FFFFFFFF'), AL('center', true), RFK_WARNA.total, KT)); R.getRow(6).height = 58;
+  M.rekap.forEach((x, i) => {
+    const q = 7 + i, d = x.r, v = x.v, tp = rfkBagi(v.target, v.pagu), tot = x.g === 'total', tebal = x.g !== 'sub', w = RFK_WARNA[x.g], pr = M.T.anak.map((y) => 7 + M.rekap.indexOf(y)), ambil = (k, n) => rumus(tot ? (n === 'D' || n === 'E' || n === 'G' ? jml(n, pr) : k) : D0 + k + d, 0), T0 = (o, res) => ({ ...o, result: res || 0 }), gb = (k) => jml(D0 + k, prog);
+    const isi2 = { A: x.no2 || null, B: x.kode || null, C: x.nama, D: T0(ambil('H', 'D'), v.pagu / 100), E: T0(ambil('R', 'E'), v.target / 100), F: rumus(`IFERROR(E${q}/D${q}*100,0)`, tp), G: T0(ambil('T', 'G'), v.real / 100), H: rumus(`IFERROR(G${q}/D${q}*100,0)`, rfkBagi(v.real, v.pagu)), I: tot ? rumus(`IFERROR(E${q}/D${q}*100,0)`, tp) : rumus(D0 + 'W' + d, tp), J: tot ? rumus(`IFERROR(${gb('AK')}/${gb('AD')}*100,0)`, v.fisik) : rumus(D0 + 'X' + d, v.fisik), K: rumus(`J${q}-I${q}`, v.fisik - tp), L: rumus(`D${q}-G${q}`, (v.pagu - v.real) / 100) };
+    Object.entries(isi2).forEach(([k, z]) => { const uang = 'DEGL'.includes(k), teks = 'ABC'.includes(k); tulis(R, k + q, z, F(12, tebal, tot ? 'FFFFFFFF' : HITAM), teks ? AL('left', true) : AL('right'), w, tot ? Object.fromEntries(['top', 'left', 'bottom', 'right'].map((e) => [e, { style: 'medium', color: tepi.color }])) : KT, teks ? '@' : uang ? RP : PC); }); R.getRow(q).height = 6 + 16 * baris(x.nama, /[a-z]/.test(x.nama) ? 62 : 50);
+  });
+  const zR = 6 + M.rekap.length; if (zR > 7) R.addConditionalFormatting({ ref: `K7:K${zR - 1}`, rules: [{ type: 'expression', priority: 1, formulae: ['ROUND(K7,2)<0'], style: { font: { color: { argb: 'FF8B1D1D' } } } }] }); R.addConditionalFormatting({ ref: 'K' + zR, rules: [{ type: 'cellIs', operator: 'lessThan', priority: 2, formulae: [0], style: { font: { color: { argb: 'FFFFC7C7' } } } }] });
+
+  /* --- VALIDASI --- */
+  [31.38, 35.13, 18.25, 45.13, 18.25, 18.25, 17, 16, 13.25, 20].forEach((w, i) => { V.getColumn(i + 1).width = w; }); gabung(V, 'A1:J1', 'VALIDASI DETAIL RFK', F(14, 1), AL('center', true, 'top'), '92CDDC', KT);
+  const a0 = 21, z0 = a0 + M.sub.length - 1, k = S.konteks, SJ = M.sub.reduce((a, x) => a + Hitung.sen(x.b.sj), 0), gd = (c) => jml(D0 + c, prog);
+  [['Status laporan saat ekspor', M.draft ? 'PRATINJAU_DRAFT_DPA' : 'DATA_TERKINI'], ['Catatan pemeriksaan', M.catatan.join('\n') || 'VALID'], ['Tanggal laporan', new Date(k.tanggal + 'T00:00:00Z'), 'yyyy-mm-dd'], ['Bidang/UPT', M.unit], ['Jumlah subkegiatan aktif', M.sub.length], ['SPJ Fungsional', rumus(`SUM(E${a0}:E${z0})`, SJ / 100), RP], ['Total realisasi detail', rumus(gd('T'), t.real / 100), RP], ['Selisih', rumus('B7-B8', (SJ - t.real) / 100), RP], ['Basis kontrak aktif', rumus(gd('N'), t.kontrak / 100), RP], ['Basis fisik aktif', rumus(gd('AD'), t.basis / 100), RP], ['Target fisik (%)', rumus(`IFERROR(${gd('R')}/${gd('H')}*100,0)`, rfkBagi(t.target, t.pagu)), PC], ['Realisasi fisik (%)', rumus(`IFERROR(${gd('AK')}/${gd('AD')}*100,0)`, t.fisik), PC], ['Sumber data', M.draft ? 'Draft DPA yang belum dipublikasikan' : 'RFK Detail tersimpan terakhir'], ['Sumber keuangan', `Anggaran Kas s.d. ${namaBulan(k.bulan)} dan SPJ Fungsional ${tglLengkap(k.posisiSpjf) || '(belum diimpor)'}`], ['Versi modul', 'E-RFK Detail ' + RFK_VERSI], ['Tahap anggaran', tahap],
+    ['Catatan', 'Isi manual hanya sel krem pada DETAIL RFK: N nilai kontrak, R target keuangan, T realisasi keuangan, X realisasi fisik, AA volume. Kolom lain memakai rumus. Bila item memiliki kontrak, isi N dan T pada baris kontrak di bawah item. Tidak ada kolom tersembunyi. Untuk baris baru, salin baris sejenis lalu masukkan ke rumus SUM induknya. Mengubah Excel tidak mengubah data portal.']
+  ].forEach(([n, v, fmt], i) => { tulis(V, 'A' + (i + 2), n, F(11, 1), AL('left', true, 'top'), null, KT); tulis(V, 'B' + (i + 2), v, F(11, 0), AL('left', true, 'top'), null, KT, fmt); const b = Math.max(baris(n, 34), String(v).split('\n').reduce((a, q) => a + baris(q, 38), 0)); V.getRow(i + 2).height = Math.min(400, 4 + 14 * (typeof v === 'string' ? b : 1)); });
+  ['PROGRAM', 'KEGIATAN', 'KODE SUBKEGIATAN', 'NAMA SUBKEGIATAN', 'SPJ FUNGSIONAL', 'ALOKASI PEKERJAAN', 'SELISIH SPJ', 'STATUS', 'VALIDASI', 'KESESUAIAN'].forEach((n, i) => tulis(V, kolomHuruf(i) + 20, n, F(11, 1), AL('center', true), '92CDDC', KT)); V.getRow(20).height = 20;
+  M.sub.forEach((x, i) => {
+    const q = a0 + i, sj = Hitung.sen(x.b.sj), beda = sj - x.v.real, pr = M.rekap.find((y) => y.g === 'program' && y.anak.some((z) => z.anak.includes(x))), kg = pr.anak.find((z) => z.anak.includes(x)), sah = !beda && (x.st === 'TERSIMPAN' || !x.v.pagu);
+    [`${pr.kode} — ${pr.nama}`, `${kg.kode} — ${kg.nama}`, x.kode, x.nama, sj / 100, rumus(D0 + 'T' + x.r, x.v.real / 100), rumus(`E${q}-F${q}`, beda / 100), x.st, { formula: `IF(AND(ABS(G${q})<=0.01,OR(H${q}="TERSIMPAN",${D0}H${x.r}=0)),"VALID","PERIKSA")`, result: sah ? 'VALID' : 'PERIKSA' }, { formula: `IF(ABS(G${q})<=0.01,"SESUAI","PERIKSA SELISIH")`, result: beda ? 'PERIKSA SELISIH' : 'SESUAI' }].forEach((v, j) => tulis(V, kolomHuruf(j) + q, v, F(11, 0), AL(j > 3 && j < 7 ? 'right' : 'left', true, 'top'), null, KT, j > 3 && j < 7 ? RP : undefined)); V.getRow(q).height = 4 + 14 * Math.max(baris(pr.nama, 24), baris(kg.nama, 26), baris(x.nama, 44));
+  });
+  return wb;
 }
+async function rfkKeExcel(M) { await unduhBuku(await bukuRfk(M), rfkNama(M)); }
 
 /* ===== Ekspor tabel umum ===== */
 const FMT = { rp: '#,##0.00', pct: '0.00%', n2: '0.00' };
