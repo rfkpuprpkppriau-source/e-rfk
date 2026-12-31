@@ -3,7 +3,7 @@
 const S = { token: '', saya: null, konteks: {}, unit: [], sub: [], arsip: [], paket: {}, kontrak: {}, admin: null, versi: '', f: {}, simpan: {} };
 const HAL = {}, AKSI = {}, UBAH = {};                       // halaman, penangan klik, penangan input
 const BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'], BLN = BULAN.map((b) => (b === 'Agustus' ? 'Agu' : b.slice(0, 3)));
-const VERSI_TAMPILAN = '2.0.5';                              // versi berkas di GitHub Pages, tampil di Sistem > Status
+const VERSI_TAMPILAN = '2.0.6';                              // versi berkas di GitHub Pages, tampil di Sistem > Status
 const PERAN = { ADMIN: 'Administrator', SUBADMIN: 'Subadmin Keuangan', OPERATOR: 'Operator', KEPALA: 'Kepala Bidang/UPT', PIMPINAN: 'Pimpinan', TV: 'TV Mode' };
 const $ = (q, a) => (a || document).querySelector(q), $$ = (q, a) => [...(a || document).querySelectorAll(q)];
 
@@ -137,7 +137,7 @@ const pilihan = (n, daftar, v, o = {}) => h`<select name="${n}" ${o.ubah ? h`dat
 /** Tabel: kolom {t judul, f isi, k kelas, l lebar minimum}; di ponsel berubah menjadi kartu bila o.kartu. */
 function tabel(kol, baris, o = {}) {
   if (!baris.length) return o.kosong || kosong('Tidak ada data.');
-  return h`<div class="gulir ${o.k || ''}" tabindex="0" role="region" aria-label="${o.nama || 'Tabel'}"><table class="tabel ${o.kartu ? 'jadi-kartu' : ''}"><thead><tr>${kol.map((c) => h`<th scope="col" class="${c.k || ''}" ${c.l ? h`style="min-width:${c.l}px"` : ''}>${c.t}</th>`)}</tr></thead><tbody>${baris.map((b) => h`<tr ${o.klik ? h`data-klik="${o.klik}" data-id="${b.id}" tabindex="0" class="bisa-klik"` : ''}>${kol.map((c, i) => (i ? h`<td class="${c.k || ''}" data-l="${c.t}">${c.f(b)}</td>` : h`<th scope="row" class="${c.k || ''}" data-l="${c.t}">${c.f(b)}</th>`))}</tr>`)}</tbody>${o.kaki ? h`<tfoot><tr>${kol.map((c) => h`<td class="${c.k || ''}" data-l="${c.t}">${c.s ? c.s(o.kaki) : ''}</td>`)}</tr></tfoot>` : ''}</table></div>`;
+  return h`<div class="gulir ${o.k || ''}" tabindex="0" role="region" aria-label="${o.nama || 'Tabel'}"><table class="tabel ${o.kartu ? 'jadi-kartu' : ''}"><thead><tr>${kol.map((c) => h`<th scope="col" class="${c.k || ''}" ${c.l ? h`style="min-width:${c.l}px"` : ''}>${c.t}</th>`)}</tr></thead><tbody>${baris.map((b) => h`<tr ${o.klik ? h`data-klik="${o.klik}" data-id="${b.id}" tabindex="0" class="bisa-klik"` : ''}>${kol.map((c, i) => (i ? h`<td class="${c.k || ''}" data-l="${c.t}">${c.f(b)}</td>` : h`<th scope="row" class="${c.k || ''}" data-l="${c.t}">${c.f(b)}</th>`))}</tr>`)}</tbody>${o.kaki ? h`<tfoot>${[].concat(o.kaki).map((z, i) => h`<tr>${kol.map((c) => h`<td class="${c.k || ''}" data-l="${c.t}">${c.s ? c.s(z, i) : ''}</td>`)}</tr>`)}</tfoot>` : ''}</table></div>`;
 }
 function halaman(n, hal, per, aksi) {
   const J = Math.max(1, Math.ceil(n / per)); if (!n) return '';
@@ -175,14 +175,14 @@ function salahkan(f, s) { $$('.salah', f).forEach((e) => { e.textContent = ''; }
 
 /* ---------- Kerangka dan navigasi ---------- */
 const MENU = {
-  ADMIN: [['ringkasan', 'Ringkasan Dinas', 'dashboard'], ['subkegiatan', 'RFK per Subkegiatan', 'list_alt'], ['tahun', 'Tahun dan Revisi', 'calendar_month'], ['dpa', 'Kelola DPA', 'folder_open'], ['impor', 'Impor Data', 'upload_file'], ['blud', 'BLUD', 'account_balance_wallet'], ['rekap', 'Rekap', 'summarize'], ['ekspor', 'Ekspor Format Biro', 'download'], ['sistem', 'Sistem', 'settings']],
-  SUBADMIN: [['ringkasan', 'Ringkasan Dinas', 'dashboard'], ['subkegiatan', 'RFK per Subkegiatan', 'list_alt'], ['dpa', 'Status DPA', 'folder_open'], ['impor', 'Impor Data', 'upload_file'], ['blud', 'BLUD', 'account_balance_wallet'], ['rekap', 'Rekap', 'summarize'], ['ekspor', 'Ekspor Format Biro', 'download']],
+  ADMIN: [['ringkasan', 'Ringkasan Dinas', 'dashboard'], ['pimpinan', 'Dashboard Pimpinan', 'monitoring'], ['subkegiatan', 'RFK per Subkegiatan', 'list_alt'], ['tahun', 'Tahun dan Revisi', 'calendar_month'], ['dpa', 'Kelola DPA', 'folder_open'], ['impor', 'Impor Data', 'upload_file'], ['blud', 'BLUD', 'account_balance_wallet'], ['rekap', 'Rekap', 'summarize'], ['ekspor', 'Ekspor Format Biro', 'download'], ['sistem', 'Sistem', 'settings']],
+  SUBADMIN: [['ringkasan', 'Ringkasan Dinas', 'dashboard'], ['pimpinan', 'Dashboard Pimpinan', 'monitoring'], ['subkegiatan', 'RFK per Subkegiatan', 'list_alt'], ['dpa', 'Status DPA', 'folder_open'], ['impor', 'Impor Data', 'upload_file'], ['blud', 'BLUD', 'account_balance_wallet'], ['rekap', 'Rekap', 'summarize'], ['ekspor', 'Ekspor Format Biro', 'download']],
   OPERATOR: [['laporan', 'Laporan Pekerjaan', 'list_alt'], ['unit', 'Dashboard Unit', 'dashboard'], ['blud', 'BLUD', 'account_balance_wallet'], ['rekap', 'Rekap', 'description']],
   KEPALA: [['unit', 'Dashboard Unit', 'dashboard'], ['rekap', 'Rekap', 'description']],
-  PIMPINAN: [['pimpinan', 'Dashboard', 'dashboard'], ['rekap', 'Rekap', 'description'], ['tv', 'TV Mode', 'tv']], TV: [['tv', 'TV Mode', 'tv']]
+  PIMPINAN: [['pimpinan', 'Dashboard Pimpinan', 'monitoring'], ['rekap', 'Rekap', 'description'], ['tv', 'TV Mode', 'tv']], TV: [['tv', 'TV Mode', 'tv']]
 };
 const menuSaya = () => MENU[S.saya.peran].filter((m) => (m[0] !== 'blud' || S.saya.peran !== 'OPERATOR' || S.unit.some((u) => u.b)) && (m[0] !== 'impor' || S.saya.hakImpor));
-const rute = () => { const p = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent), m = menuSaya(), bebas = { isi: ['OPERATOR', 'KEPALA', 'ADMIN', 'SUBADMIN'], unitrinci: ['PIMPINAN'] }; return m.some((x) => x[0] === p[0]) || (bebas[p[0]] || []).includes(S.saya.peran) ? { h: p[0], id: p[1] || '' } : { h: m[0][0], id: '' }; };
+const rute = () => { const p = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent), m = menuSaya(), bebas = { isi: ['OPERATOR', 'KEPALA', 'ADMIN', 'SUBADMIN'], unitrinci: ['PIMPINAN', 'ADMIN', 'SUBADMIN'], tv: ['ADMIN', 'SUBADMIN'] }; return m.some((x) => x[0] === p[0]) || (bebas[p[0]] || []).includes(S.saya.peran) ? { h: p[0], id: p[1] || '' } : { h: m[0][0], id: '' }; };
 const ke = (x) => { if (location.hash === '#/' + x) gambar(); else location.hash = '#/' + x; };
 AKSI.ke = (e) => ke(e.dataset.id);
 function konteksStrip() {
@@ -218,9 +218,9 @@ function gambar() {
   if (r.h === 'tv') { halKini = 'tv|'; document.body.className = 'tv'; HAL.tv.gambar(); return; }
   if (document.body.classList.contains('tv') || !$('#isi')) { document.body.className = ''; clearInterval(S.tvJam); kerangka(); }
   const baru = halKini !== r.h + '|' + r.id; halKini = r.h + '|' + r.id;
-  document.body.classList.toggle('sempit', !!H.sempit); $('#judul').textContent = H.judul(r); document.title = H.judul(r) + ' · E-RFK Detail';
+  document.body.classList.toggle('sempit', !!H.sempit); document.body.classList.toggle('kaki', r.h === 'isi'); /* daftar dan formulir tetap satu layar penuh */ if (baru && (S.penuh || S.panel)) { const p = r.h !== 'isi' && ['laporan', 'unit', 'subkegiatan'].includes(r.h) ? r.h : ''; S.penuh = r.h === 'isi'; S.panel = p; if (!S.penuh && !p) layarPenuh(false); } document.body.classList.toggle('perbesar', !!S.penuh && r.h === 'isi'); document.body.classList.toggle('panel-penuh', !!S.panel); $('#judul').textContent = H.judul(r); document.title = H.judul(r) + ' · E-RFK Detail';
   $$('[data-menu]').forEach((a) => { const x = a.dataset.menu === (H.menu ? H.menu(r) : r.h); a.classList.toggle('aktif', x); x ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); });
-  $('#strip').innerHTML = konteksStrip(); $('#lonceng').classList.toggle('ada', pemberitahuan().length > 0);
+  $('#strip').innerHTML = H.tanpaStrip ? '' : konteksStrip(); $('#lonceng').classList.toggle('ada', pemberitahuan().length > 0);
   if (baru) tutupLapis(); isiHalaman(H.isi(r)); if (baru) window.scrollTo(0, 0); if (H.siap) H.siap(r);
 }
 /** Ganti isi tanpa kehilangan fokus, posisi kursor, atau posisi gulir tabel. */
@@ -229,11 +229,14 @@ function isiHalaman(html) {
   el.innerHTML = String(html); $$('.gulir', el).forEach((x, i) => { if (g[i]) { x.scrollLeft = g[i][0]; x.scrollTop = g[i][1]; } });
   if (kunci) { const b = $(kunci, el); if (b) { b.focus({ preventScroll: true }); if (pos !== null) try { b.setSelectionRange(pos, pos); } catch (e) { /* bukan teks */ } } }
 }
+/** Layar penuh peramban, bila didukung. Tombol Esc mengembalikan tampilan biasa. */
+function layarPenuh(ya) { const d = document, e = d.documentElement; try { if (ya && !d.fullscreenElement && e.requestFullscreen) e.requestFullscreen().catch(() => {}); else if (!ya && d.fullscreenElement) d.exitFullscreen().catch(() => {}); } catch (x) { /* tidak didukung */ } }
+document.addEventListener('fullscreenchange', () => { if (document.fullscreenElement || !(S.penuh || S.panel)) return; S.penuh = false; S.panel = ''; gambar(); });
 function gambarUlang() { if (!S.saya) return; const r = rute(); if (HAL[r.h] && HAL[r.h].tahan && HAL[r.h].tahan()) return; gambar(); }
 
 /* ---------- Delegasi peristiwa ---------- */
 document.addEventListener('click', (ev) => { const e = ev.target.closest('[data-klik]'); if (!e || e.disabled) return; if (e.tagName === 'TR' && ev.target.closest('a,button,input,select')) return; const f = AKSI[e.dataset.klik]; if (f) f(e, ev); });
-document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && $('#lapis [data-klik=tutupLapis]')) tutupLapis(); if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches('tr[data-klik]')) { ev.preventDefault(); ev.target.click(); }
+document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') { if ($('#lapis [data-klik=tutupLapis]')) tutupLapis(); else if (S.penuh || S.panel) { S.penuh = false; S.panel = ''; layarPenuh(false); gambar(); } } if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches('tr[data-klik]')) { ev.preventDefault(); ev.target.click(); }
   if (ev.key === 'Tab' && $('#lapis').firstChild) { const f = $$('#lapis button:not([disabled]),#lapis input:not([disabled]),#lapis select,#lapis textarea,#lapis a[href]').filter((x) => x.offsetParent); if (!f.length) return; const a = f[0], z = f[f.length - 1]; if (ev.shiftKey && document.activeElement === a) { ev.preventDefault(); z.focus(); } else if (!ev.shiftKey && document.activeElement === z) { ev.preventDefault(); a.focus(); } } });
 ['input', 'change'].forEach((t) => document.addEventListener(t, (ev) => { const e = ev.target.closest('[data-ubah]'); if (!e || (t === 'change') !== (e.matches('select,[type=checkbox],[type=radio],[type=file],[type=date]'))) return; const f = UBAH[e.dataset.ubah]; if (f) f(e, ev); }));
 document.addEventListener('submit', (ev) => { ev.preventDefault(); const f = AKSI[ev.target.dataset.kirim]; if (f) f(ev.target, ev); });
