@@ -3,7 +3,7 @@
 const S = { token: '', saya: null, konteks: {}, unit: [], sub: [], arsip: [], paket: {}, kontrak: {}, admin: null, versi: '', f: {}, simpan: {} };
 const HAL = {}, AKSI = {}, UBAH = {};                       // halaman, penangan klik, penangan input
 const BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'], BLN = BULAN.map((b) => (b === 'Agustus' ? 'Agu' : b.slice(0, 3)));
-const VERSI_TAMPILAN = '2.0.6';                              // versi berkas di GitHub Pages, tampil di Sistem > Status
+const VERSI_TAMPILAN = '2.0.9';                              // versi berkas di GitHub Pages, tampil di Sistem > Status
 const PERAN = { ADMIN: 'Administrator', SUBADMIN: 'Subadmin Keuangan', OPERATOR: 'Operator', KEPALA: 'Kepala Bidang/UPT', PIMPINAN: 'Pimpinan', TV: 'TV Mode' };
 const $ = (q, a) => (a || document).querySelector(q), $$ = (q, a) => [...(a || document).querySelectorAll(q)];
 
@@ -121,13 +121,13 @@ function tren(idUnit) {
 
 /* ---------- Komponen ---------- */
 const STATUS = { sesuai: ['Sesuai SPJF', 'hijau', 'check_circle'], kurang: ['Kurang', 'merah', 'arrow_downward'], lebih: ['Lebih', 'merah', 'arrow_upward'], rekonsiliasi: ['Perlu rekonsiliasi', 'kuning', 'warning'], menunggu: ['Menunggu data', 'netral', 'hourglass_empty'], dpa: ['DPA belum aktif', 'netral', 'pause_circle'], terkunci: ['Terkunci', 'netral', 'lock'] };
-const PENANDA = { tidak_selaras: ['Tidak selaras', 'merah', 'error'], fisik_bawah: ['Fisik di bawah keuangan', 'kuning', 'warning'], fisik_kosong: ['Fisik kosong keuangan ada', 'kuning', 'warning'], tanpa_keterangan: ['Keterangan belum diisi', 'netral', 'edit_note'], rekonsiliasi: ['Perlu rekonsiliasi', 'kuning', 'warning'], target_beda: ['Target berbeda dari RAK', 'biru', 'info'] };
+const PENANDA = { tidak_selaras: ['Tidak selaras', 'merah', 'error'], fisik_bawah: ['Fisik di bawah keuangan', 'kuning', 'warning'], fisik_kosong: ['Fisik kosong keuangan ada', 'kuning', 'warning'], tanpa_keterangan: ['Keterangan belum diisi', 'netral', 'edit_note'], rekonsiliasi: ['Perlu rekonsiliasi', 'kuning', 'warning'], target_beda: ['Target belum sesuai RAK', 'kuning', 'warning'] };
 const lencana = (t, w, i) => h`<span class="lencana ${w}">${i ? ik(i) : ''}${t}</span>`;
-const stLencana = (b) => (S.simpan[b.id] ? lencana('Menyimpan…', 'biru', 'sync') : lencana(...STATUS[Hitung.status(b)]));
+const stLencana = (b) => (S.simpan[b.id] ? h`<span class="lencana biru">${ik('sync', 'putar')}Menyimpan…</span>` : lencana(...STATUS[Hitung.status(b)]));
 const tandaLencana = (b) => { const d = Hitung.penanda(b, S.konteks.bulan); return d.length ? d.map((k) => lencana(...PENANDA[k])) : Hitung.status(b) === 'sesuai' ? lencana(...STATUS.sesuai) : ''; };
 const warnaDv = (n) => (ada(n) && n < -0.005 ? 'teks-merah' : '');
 const devHtml = (n) => h`<span class="${warnaDv(n)}">${ada(n) && Math.abs(n) >= .005 ? ik(n < 0 ? 'arrow_downward' : 'arrow_upward', 'kecil') : ''}${dv(n)}</span>`;
-const tombol = (t, klik, o = {}) => h`<button type="${o.kirim ? 'submit' : 'button'}" class="btn ${o.k || ''}" ${klik ? h`data-klik="${klik}"` : ''} ${ada(o.id) ? h`data-id="${o.id}"` : ''} ${o.mati ? h`disabled` : ''}>${o.i ? ik(o.i) : ''}${t}</button>`;
+const tombol = (t, klik, o = {}) => h`<button type="${o.kirim ? 'submit' : 'button'}" class="btn ${o.k || ''}" ${o.judul ? h`title="${o.judul}"` : ''} ${klik ? h`data-klik="${klik}"` : ''} ${ada(o.id) ? h`data-id="${o.id}"` : ''} ${o.mati ? h`disabled` : ''}>${o.i ? ik(o.i) : ''}${t}</button>`;
 const kartu = (judul, isi, o = {}) => h`<section class="kartu ${o.k || ''}">${judul ? h`<header class="kartu-kepala"><h2>${judul}</h2>${o.aksi || ''}</header>` : ''}${isi}</section>`;
 const banner = (w, i, t, aksi) => h`<div class="banner ${w}" role="${w === 'merah' ? 'alert' : 'note'}">${ik(i)}<div>${t}</div>${aksi || ''}</div>`;
 const kosong = (t, k) => h`<div class="kosong">${ik('inbox')}<p>${t}</p>${k ? h`<small>${k}</small>` : ''}</div>`;
@@ -147,6 +147,27 @@ function halaman(n, hal, per, aksi) {
 const tabs = (daftar, aktif, aksi) => h`<div class="tabs" role="tablist">${daftar.map(([k, t]) => h`<button type="button" role="tab" aria-selected="${k === aktif}" data-klik="${aksi}" data-id="${k}">${t}</button>`)}</div>`;
 const batang = (p) => h`<div class="batang" role="progressbar" aria-valuenow="${Math.round(p || 0)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${Math.min(100, Math.max(0, p || 0))}%"></i></div>`;
 
+/* ---------- Tanda proses ---------- */
+/** Penanda besar di dalam halaman selama isinya sedang diambil. */
+const muatBesar = (judul, sub, id) => h`<div class="muat-besar" role="status"><i class="cincin" aria-hidden="true"></i><div><b>${judul}</b><small ${id ? h`id="${id}"` : ''}>${sub || 'Mohon tunggu sebentar'}</small><div class="batang jalan"><i></i></div></div></div>`;
+/** Beri peramban waktu menggambar sebelum pekerjaan berat dimulai. */
+const lukis = () => Promise.race([new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0))), jeda(120)]);
+const PROSES = new Set(); let prosesJam = null;
+/**
+ * Kartu di tengah atas untuk setiap pekerjaan yang ditunggu pengguna: menyimpan, membuka, mengunggah, mengunduh.
+ * Kembalian: ubah(sub, persen), selesai(teks), buang().
+ */
+function proses(judul, sub = '') {
+  let wadah = $('#proses'); if (!wadah) { wadah = document.createElement('div'); wadah.id = 'proses'; wadah.setAttribute('role', 'status'); wadah.setAttribute('aria-live', 'polite'); document.body.append(wadah); }
+  const e = document.createElement('div'); e.className = 'proses'; e.innerHTML = h`<i class="cincin" aria-hidden="true"></i><div><b>${judul}</b><small></small><div class="batang jalan"><i></i></div></div><time></time>`; wadah.append(e);
+  const [b, s, g, w] = ['b', 'small', '.batang', 'time'].map((x) => $(x, e)), p = { mulai: Date.now(), detik() { const n = Math.floor((Date.now() - p.mulai) / 1000); w.textContent = n > 2 ? n + ' detik' : ''; if (n > 19 && !e.classList.contains('lama')) { e.classList.add('lama'); if (!s.textContent) p.ubah('Server masih bekerja. Jangan tutup halaman ini.'); } } };
+  const henti = () => { PROSES.delete(p); document.body.classList.toggle('berproses', PROSES.size > 0); if (!PROSES.size) { clearInterval(prosesJam); prosesJam = null; } };
+  p.ubah = (t, persen) => { s.textContent = t || ''; if (ada(persen)) { g.classList.remove('jalan'); g.firstChild.style.width = Math.min(100, Math.max(2, persen)) + '%'; } };
+  p.buang = () => { if (!PROSES.has(p)) return; henti(); e.remove(); };
+  p.selesai = (t) => { if (!PROSES.has(p)) return; henti(); e.className = 'proses beres'; e.innerHTML = h`${ik('check_circle')}<div><b>${t || 'Selesai'}</b></div>`; setTimeout(() => e.classList.add('pergi'), 2600); setTimeout(() => e.remove(), 2900); };
+  PROSES.add(p); document.body.classList.add('berproses'); if (!prosesJam) prosesJam = setInterval(() => PROSES.forEach((x) => x.detik()), 1000); p.ubah(sub); return p;
+}
+
 /* ---------- Toast, dialog, drawer ---------- */
 function toast(t, w = 'hijau', aksi) {
   const e = document.createElement('div'); e.className = 'toast ' + w; e.innerHTML = h`${ik(w === 'galat' ? 'error' : w === 'biru' ? 'info' : 'check_circle')}<span>${t}</span>`; if (aksi) { const b = document.createElement('button'); b.className = 'btn'; b.textContent = aksi[0]; b.onclick = () => { e.remove(); aksi[1](); }; e.append(b); }
@@ -164,10 +185,11 @@ AKSI.tutupLapis = tutupLapis;
 function tanya(judul, isi, ya = 'Lanjutkan', o = {}) {
   return new Promise((ok) => { let jawab = false; lapis(h`<div class="lapis-isi">${isi}</div><footer>${tombol(o.tidak || 'Batal', 'tutupLapis')}${tombol(ya, 'jawabYa', { k: o.bahaya ? 'bahaya' : 'utama' })}</footer>`, { judul, tutup: () => ok(jawab) }); AKSI.jawabYa = () => { jawab = true; tutupLapis(); }; });
 }
-/** Kunci tombol selama bekerja dan tampilkan galat yang jelas. */
-async function kerjakan(el, f, sukses) {
+/** Kunci tombol, tampilkan kartu proses, lalu hasil atau galat yang jelas. Pekerjaan menerima kartu prosesnya. */
+async function kerjakan(el, f, sukses, judul, sub) {
   const b = el && el.closest ? el.closest('button') || $('button[type=submit]', el) : null; if (b) { if (b.dataset.sibuk) return; b.dataset.sibuk = 1; b.disabled = true; b.classList.add('sibuk'); }
-  try { const r = await f(); if (sukses) toast(sukses); return r; } catch (e) { if (e.kode !== 'SESI') toast(e.message || 'Terjadi galat.', 'galat'); console.warn(e); return undefined; } finally { if (b) { delete b.dataset.sibuk; b.disabled = false; b.classList.remove('sibuk'); } }
+  const p = proses(judul || 'Memproses', sub);
+  try { await lukis(); const r = await f(p); if (sukses) p.selesai(sukses); return r; } catch (e) { if (e.kode !== 'SESI') toast(e.message || 'Terjadi galat.', 'galat'); console.warn(e); return undefined; } finally { p.buang(); if (b) { delete b.dataset.sibuk; b.disabled = false; b.classList.remove('sibuk'); } }
 }
 const formData = (f) => { const o = {}; $$('[name]', f).forEach((e) => { if (e.type === 'radio') { if (e.checked) o[e.name] = e.value; } else o[e.name] = e.type === 'checkbox' ? e.checked : e.value.trim(); }); return o; };
 /** Tandai medan yang salah di dekat isiannya. Mengembalikan true bila bersih. */
@@ -189,39 +211,41 @@ function konteksStrip() {
   const k = S.konteks; if (!k.tahun) return h`<div class="konteks"><p>Belum ada tahun anggaran aktif.</p></div>`;
   return h`<div class="konteks"><dl><div><dt>Tahun</dt><dd>${k.tahun}</dd></div><div><dt>Revisi:</dt><dd>${k.revisi.label}</dd></div><div><dt>Bulan RAK:</dt><dd>${k.bulan ? BULAN[k.bulan - 1] : 'Rp 0,00'}</dd></div><div><dt>Posisi SPJF:</dt><dd>${k.posisiSpjf ? tgl(k.posisiSpjf) : 'Belum diimpor'}</dd></div></dl><button type="button" class="btn" data-klik="muatUlang">${ik('refresh')}Muat ulang</button></div>`;
 }
-AKSI.muatUlang = async (e) => { const ubah = await kerjakan(e, () => segarkan({ paksa: true, lempar: true })); if (ubah !== undefined) toast('Data terbaru sudah dimuat.', 'biru'); };
+AKSI.muatUlang = (e) => kerjakan(e, () => segarkan({ paksa: true, lempar: true }), 'Data terbaru sudah dimuat', 'Memuat data terbaru', 'Pagu, RAK, SPJF, dan laporan');
 function kerangka() {
   const m = menuSaya(), s = S.saya, u = s.peran === 'PIMPINAN' || s.semua ? 'Dinas PUPRPKPP Prov. Riau' : s.unit.map(unitSingkat).join(', ');
-  $('#app').innerHTML = h`<a class="lompat" href="#isi" data-klik="lompat">Lompat ke isi</a><div class="kerangka"><aside class="samping" id="samping"><div class="merek"><span>${ik('account_balance')}</span><div><b>E-RFK Detail</b><small>Dinas PUPRPKPP Prov. Riau</small></div><button type="button" class="ikon-btn hp" data-klik="menuTutup" aria-label="Tutup menu">${ik('close')}</button></div><p class="menu-judul">Menu ${PERAN[s.peran]}</p><nav aria-label="Menu utama">${m.map((x) => h`<a href="#/${x[0]}" data-menu="${x[0]}" title="${x[1]}">${ik(x[2])}<span>${x[1]}</span></a>`)}</nav><button type="button" class="keluar" data-klik="keluar" title="Keluar">${ik('logout')}<span>Keluar</span></button></aside><div class="tirai-menu" data-klik="menuTutup"></div>
+  $('#app').innerHTML = h`<a class="lompat" href="#isi" data-klik="lompat">Lompat ke isi</a><div class="kerangka"><aside class="samping" id="samping"><div class="merek"><span>${ik('account_balance')}</span><div><b>E-RFK</b><small>Dinas PUPRPKPP Prov. Riau</small></div><button type="button" class="ikon-btn hp" data-klik="menuTutup" aria-label="Tutup menu">${ik('close')}</button></div><p class="menu-judul">Menu ${PERAN[s.peran]}</p><nav aria-label="Menu utama">${m.map((x) => h`<a href="#/${x[0]}" data-menu="${x[0]}" title="${x[1]}">${ik(x[2])}<span>${x[1]}</span></a>`)}</nav><button type="button" class="keluar" data-klik="keluar" title="Keluar">${ik('logout')}<span>Keluar</span></button></aside><div class="tirai-menu" data-klik="menuTutup"></div>
   <div class="utama-kolom"><header class="atas"><button type="button" class="ikon-btn hp" data-klik="menuBuka" aria-label="Buka menu">${ik('menu')}</button><h1 id="judul"></h1><div class="atas-kanan"><button type="button" class="ikon-btn" data-klik="lonceng" aria-label="Pemberitahuan" id="lonceng">${ik('notifications')}</button><div class="orang"><b>${s.nama}</b><small>${PERAN[s.peran]}${u ? ' · ' + u : ''}</small></div><button type="button" class="avatar" data-klik="akun" aria-label="Akun ${s.nama}">${inisial(s.nama)}</button></div></header><div id="strip"></div><main id="isi" tabindex="-1"></main></div></div>`;
 }
 AKSI.lompat = (e, ev) => { ev.preventDefault(); $('#isi').focus(); };
 AKSI.menuBuka = () => document.body.classList.add('menu-buka'); AKSI.menuTutup = () => document.body.classList.remove('menu-buka');
 AKSI.akun = () => lapis(h`<div class="lapis-isi"><p><b>${S.saya.nama}</b><br>${S.saya.username} · ${PERAN[S.saya.peran]}</p>${S.saya.semua ? '' : h`<p>Unit: ${S.saya.unit.map(unitNama).join(', ')}</p>`}</div><footer>${tombol('Ganti kata sandi', 'gantiSandi', { i: 'lock_reset' })}${tombol('Keluar', 'keluar', { i: 'logout' })}</footer>`, { judul: 'Akun saya' });
 AKSI.gantiSandi = () => { tutupLapis(); tampilGanti(true); };
-AKSI.keluar = async () => { if (S.M && S.M.kotor && !(await tanya('Keluar sekarang?', h`<p>Perubahan pada formulir belum disimpan dan akan hilang.</p>`, 'Keluar', { bahaya: true }))) return; if (Object.keys(S.simpan).length) return toast('Tunggu sampai penyimpanan selesai.', 'biru'); tutupLapis(); const t = api('auth.keluar').catch(() => {}); await Promise.race([t, jeda(2500)]); akhiriLokal(''); };
+AKSI.keluar = async () => { if (S.M && S.M.kotor && !(await tanya('Keluar sekarang?', h`<p>Perubahan pada formulir belum disimpan dan akan hilang.</p>`, 'Keluar', { bahaya: true }))) return; if (Object.keys(S.simpan).length) return toast('Tunggu sampai penyimpanan selesai.', 'biru'); tutupLapis(); const e = document.createElement('div'); e.className = 'layar-keluar'; e.innerHTML = muatBesar('Keluar dari aplikasi', 'Mengakhiri sesi Anda'); document.body.append(e);
+  try { await Promise.all([Promise.race([api('auth.keluar').catch(() => {}), jeda(2500)]), jeda(900)]); await akhiriLokal(''); tampilMasuk('Anda sudah keluar.'); } finally { e.remove(); } };
 function pemberitahuan() {
   const d = [], k = S.konteks, p = S.saya.peran, tuju = p === 'OPERATOR' ? 'laporan' : p === 'KEPALA' ? 'unit' : p === 'PIMPINAN' ? 'pimpinan' : 'subkegiatan', jml = (f) => S.sub.filter(f).length; let n;
   if (k.maintenance) d.push(['warning', 'Portal sedang dalam pemeliharaan. Penyimpanan dihentikan sementara.', '']);
   if (k.bedaBulan) d.push(['warning', `Bulan RAK (${namaBulan(k.bulan)}) berbeda dari bulan SPJF (${tgl(k.posisiSpjf)}).`, '']);
   if ((n = jml((b) => b.rk))) d.push(['warning', n + ' subkegiatan perlu rekonsiliasi DPA.', tuju, 'rekonsiliasi']);
   if ((n = jml((b) => b.kc === 'pagu'))) d.push(['lock', n + ' subkegiatan terkunci karena DPA baru belum terbit.', tuju, 'terkunci']);
-  if ((n = jml((b) => Hitung.selisih(b)))) d.push(['error', n + ' subkegiatan memiliki inputan yang berbeda dari SPJF.', tuju, 'selisih']);
+  if ((n = jml((b) => Hitung.selisih(b)))) d.push(['error', n + ' subkegiatan memiliki realisasi yang berbeda dari SPJF.', tuju, 'selisih']);
+  if ((n = jml((b) => Hitung.selisihTarget(b, k.bulan)))) d.push(['error', n + ' subkegiatan memiliki target yang berbeda dari RAK.', tuju, 'target_beda']);
   if ((n = jml((b) => !b.lp && !b.kc))) d.push(['edit_note', n + ' subkegiatan belum memiliki laporan.', tuju, 'menunggu']);
   return d;
 }
 AKSI.lonceng = () => { const d = pemberitahuan(); lapis(h`<div class="lapis-isi">${d.length ? h`<ul class="daftar-pemberitahuan">${d.map((x) => h`<li>${ik(x[0])}<span>${x[1]}</span>${x[2] ? tombol('Lihat', 'lihatPemberitahuan', { id: x[2] + '|' + (x[3] || '') }) : ''}</li>`)}</ul>` : kosong('Tidak ada pemberitahuan.')}</div>`, { judul: 'Pemberitahuan', drawer: true, lebar: 420 }); };
-AKSI.lihatPemberitahuan = (e) => { const [t, f] = e.dataset.id.split('|'); S.f.laporan = { st: f === 'selisih' ? '' : f, tanda: f === 'selisih' ? 'selisih' : '' }; S.f.sub = { tanda: f === 'selisih' ? 'tidak_selaras' : f === 'rekonsiliasi' ? f : f === 'menunggu' ? 'tanpa_keterangan' : '' }; tutupLapis(); ke(t); };
+AKSI.lihatPemberitahuan = (e) => { const [t, f] = e.dataset.id.split('|'); const saring = ['selisih', 'target_beda'].includes(f); S.f.laporan = { st: saring ? '' : f, tanda: saring ? f : '' }; S.f.sub = { tanda: f === 'selisih' ? 'tidak_selaras' : ['rekonsiliasi', 'target_beda'].includes(f) ? f : f === 'menunggu' ? 'tanpa_keterangan' : '' }; tutupLapis(); ke(t); };
 let halKini = '';
 function gambar() {
   if (!S.saya) return; const r = rute(), H = HAL[r.h]; S.r = r; document.body.classList.remove('menu-buka');
   if (r.h === 'tv') { halKini = 'tv|'; document.body.className = 'tv'; HAL.tv.gambar(); return; }
   if (document.body.classList.contains('tv') || !$('#isi')) { document.body.className = ''; clearInterval(S.tvJam); kerangka(); }
   const baru = halKini !== r.h + '|' + r.id; halKini = r.h + '|' + r.id;
-  document.body.classList.toggle('sempit', !!H.sempit); document.body.classList.toggle('kaki', r.h === 'isi'); /* daftar dan formulir tetap satu layar penuh */ if (baru && (S.penuh || S.panel)) { const p = r.h !== 'isi' && ['laporan', 'unit', 'subkegiatan'].includes(r.h) ? r.h : ''; S.penuh = r.h === 'isi'; S.panel = p; if (!S.penuh && !p) layarPenuh(false); } document.body.classList.toggle('perbesar', !!S.penuh && r.h === 'isi'); document.body.classList.toggle('panel-penuh', !!S.panel); $('#judul').textContent = H.judul(r); document.title = H.judul(r) + ' · E-RFK Detail';
+  document.body.classList.toggle('sempit', !!H.sempit); document.body.classList.toggle('kaki', r.h === 'isi'); /* daftar dan formulir tetap satu layar penuh */ if (baru && (S.penuh || S.panel)) { const p = r.h !== 'isi' && ['laporan', 'unit', 'subkegiatan'].includes(r.h) ? r.h : ''; S.penuh = r.h === 'isi'; S.panel = p; if (!S.penuh && !p) layarPenuh(false); } document.body.classList.toggle('perbesar', !!S.penuh && r.h === 'isi'); document.body.classList.toggle('panel-penuh', !!S.panel); $('#judul').textContent = H.judul(r); document.title = H.judul(r) + ' · E-RFK';
   $$('[data-menu]').forEach((a) => { const x = a.dataset.menu === (H.menu ? H.menu(r) : r.h); a.classList.toggle('aktif', x); x ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); });
   $('#strip').innerHTML = H.tanpaStrip ? '' : konteksStrip(); $('#lonceng').classList.toggle('ada', pemberitahuan().length > 0);
-  if (baru) tutupLapis(); isiHalaman(H.isi(r)); if (baru) window.scrollTo(0, 0); if (H.siap) H.siap(r);
+  if (baru) tutupLapis(); isiHalaman(H.isi(r)); if (baru) { window.scrollTo(0, 0); const m = $('#isi'); m.classList.remove('muncul'); void m.offsetWidth; m.classList.add('muncul'); } if (H.siap) H.siap(r);
 }
 /** Ganti isi tanpa kehilangan fokus, posisi kursor, atau posisi gulir tabel. */
 function isiHalaman(html) {

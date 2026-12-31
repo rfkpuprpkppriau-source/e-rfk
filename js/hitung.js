@@ -64,6 +64,9 @@ var Hitung = (function () {
    * Hitung satu laporan subkegiatan.
    * m = { rincian[], isian{id:{ts,t,rs,r,cf,f,v,vt,s,c}}, kontrak{id:{...,addendum[]}}, alokasi[],
    *       rakRek{kode:rupiah}, rakTotal, spjfRek{kode:rupiah}|null }
+   * Target dan realisasi memakai skema yang sama: isian Operator yang dipakai, sumbernya (RAK, SPJF) menjadi pembanding.
+   * Target yang belum diketik berisi pembagian RAK menurut pagu; realisasi terisi sendiri bila rekeningnya hanya punya satu baris.
+   * hasil.rek = pembanding SPJF per rekening, hasil.rekT = pembanding RAK per rekening.
    */
   function laporan(m) {
     var s = susun(m.rincian), isian = m.isian || {}, hasil = {}, perRek = {}, saran = {};
@@ -93,7 +96,8 @@ var Hitung = (function () {
       if (i.ts === 'manual') { o.target = sen(i.t); o.ts = 'manual'; }
       else { o.target = o.saranT || 0; o.ts = o.saranT === null ? '' : 'rak'; }
       // Realisasi keuangan
-      if (x.r.tingkat === 'rekening' && m.spjfRek && ada(m.spjfRek[x.r.kode])) o.saranR = sen(m.spjfRek[x.r.kode]);
+      o.auto = !daftar.length && i.rs !== 'manual' && perRek[x.rek].length === 1;      // mengikuti SPJF, juga bila SPJF-nya baru muncul nanti
+      if (m.spjfRek && ada(m.spjfRek[x.rek]) && perRek[x.rek].length === 1) o.saranR = sen(m.spjfRek[x.rek]);
       if (daftar.length) { o.real = o.bayar; o.rs = 'kontrak'; }
       else if (i.rs === 'manual') { o.real = sen(i.r); o.rs = 'manual'; }
       else { o.real = o.saranR || 0; o.rs = o.saranR === null ? '' : 'spjf'; }
@@ -102,7 +106,7 @@ var Hitung = (function () {
       if (o.cf === 'kontrak' && !o.kontrak) o.cf = 'persen';
       o.vt = ada(i.vt) ? Number(i.vt) : (ada(x.r.volume) ? Number(x.r.volume) : null);
       if (o.cf === 'kontrak') o.fisik = fk / o.kontrak;
-      else if (o.cf === 'volume') o.fisik = o.vt > 0 && ada(i.v) ? Number(i.v) / o.vt * 100 : (o.vt > 0 ? null : null);
+      else if (o.cf === 'volume') o.fisik = o.vt > 0 && ada(i.v) ? Number(i.v) / o.vt * 100 : null;
       else o.fisik = ada(i.f) ? Number(i.f) : null;
       o.basis = o.kontrak || pagu;
       o.fn = o.basis * (o.fisik || 0) / 100;
@@ -128,12 +132,43 @@ var Hitung = (function () {
       tot.pagu += o.pagu; tot.kontrak += o.kontrak; tot.target += o.target; tot.real += o.real; tot.basis += o.basis; tot.fn += o.fn;
     });
     tot.fisik = tot.basis ? tot.fn / tot.basis * 100 : null;
-    return { urut: s.urut, daun: s.daun, nilai: hasil, total: tot };
+    /* Pembanding per rekening: sp = angka sumber, isi = jumlah isian, beda = sp - isi. */
+    function banding(sumber, kunci) {
+      var h = {}; if (!sumber) return h;
+      Object.keys(sumber).forEach(function (kode) { h[kode] = { sp: sen(sumber[kode]), isi: 0, n: 0, pagu: 0, kontrak: 0 }; });
+      Object.keys(perRek).forEach(function (kode) { var q = h[kode] = h[kode] || { sp: 0, isi: 0, n: 0, pagu: 0, kontrak: 0 }; perRek[kode].forEach(function (x) { var o = hasil[x.r.id]; q.isi += o[kunci]; q.pagu += o.pagu; q.n++; if (o.rs === 'kontrak') q.kontrak++; }); });
+      Object.keys(h).forEach(function (kode) { h[kode].beda = h[kode].sp - h[kode].isi; });
+      return h;
+    }
+    return { urut: s.urut, daun: s.daun, nilai: hasil, total: tot, rek: banding(m.spjfRek, 'real'), rekT: banding(adaRek ? m.rakRek : null, 'target') };
+  }
+
+  /** Ringkasan target satu laporan: m = jumlah yang diketik, p = [rekening, pagu], r = potongan pagu yang masih mengikuti RAK. */
+  function ringkasTarget(h) {
+    var o = { m: 0, p: [], r: [] }, no = {};
+    h.daun.forEach(function (x) {
+      var i = no[x.rek], n = h.nilai[x.r.id], a = o.r[o.r.length - 1];
+      if (i === undefined) { i = no[x.rek] = o.p.length; o.p.push([x.rek, 0]); }
+      var k0 = o.p[i][1], k1 = o.p[i][1] = k0 + n.pagu;
+      if (n.ts === 'manual') o.m += n.target;
+      else if (a && a[0] === i && a[2] === k0) a[2] = k1;
+      else o.r.push([i, k0, k1]);
+    });
+    return o;
+  }
+  /** Target terkini (sen) dari ringkasan di atas dan RAK bulan berjalan, dengan pembulatan yang sama seperti bagi(). */
+  function targetKini(o, rakRek, rakTotal) {
+    var perRek = rakRek && Object.keys(rakRek).length, P = 0, geser = o.p.map(function (x) { var g = P; P += x[1]; return g; });
+    return o.r.reduce(function (a, x) {
+      var k = o.p[x[0]], T = sen(perRek ? rakRek[k[0]] : rakTotal), g = perRek ? 0 : geser[x[0]], B = perRek ? k[1] : P;
+      return B ? a + Math.round(T * ((g + x[2]) / B)) - Math.round(T * ((g + x[1]) / B)) : a;
+    }, o.m);
   }
 
   /* ---------- Baris subkegiatan (hasil data.boot) ---------- */
   function rak(b, bulan) { return b.rb ? (bulan ? b.rb[bulan - 1] : 0) : null; }
   function lapor(b) { return b.lp && !b.rk ? b.lp : null; }
+  function selisihTarget(b, bulan) { var l = lapor(b); return !l || !b.rb ? null : sen(rak(b, bulan)) - sen(l.t); }
   function selisih(b) { var l = lapor(b); return !l || !ada(b.sj) ? null : sen(b.sj) - sen(l.i); }
 
   function status(b) {
@@ -152,7 +187,7 @@ var Hitung = (function () {
     if (l && !f && k > 0) h.push('fisik_kosong');
     if (!b.lp || !String(b.lp.k || '').trim()) h.push('tanpa_keterangan');
     if (b.rk) h.push('rekonsiliasi');
-    if (l && b.rb && sen(l.t) !== sen(rak(b, bulan))) h.push('target_beda');
+    if (selisihTarget(b, bulan)) h.push('target_beda');
     return h;
   }
 
@@ -188,11 +223,12 @@ var Hitung = (function () {
     a.devK = a.kPct === null || a.tPct === null ? null : a.kPct - a.tPct;
     a.sisa = a.p - a.sj;
     a.selisih = a.adaSj && a.lapor ? a.sj - a.i : null;
+    a.selisihT = a.adaRak && a.lapor ? a.rk - a.t : null;
     return a;
   }
   function ringkasAgregat(a) { var o = {}; KUNCI.forEach(function (k) { o[k] = a[k]; }); return o; }
 
   return { sen: sen, rp: rp, pct: pct, ada: ada, bulanRak: bulanRak, nilaiEfektif: nilaiEfektif, kontrakDihitung: kontrakDihitung,
-    susun: susun, bagi: bagi, laporan: laporan, rak: rak, lapor: lapor, selisih: selisih, status: status, fisik: fisik,
+    susun: susun, bagi: bagi, laporan: laporan, ringkasTarget: ringkasTarget, targetKini: targetKini, rak: rak, lapor: lapor, selisih: selisih, selisihTarget: selisihTarget, status: status, fisik: fisik,
     keuPembanding: keuPembanding, penanda: penanda, agregat: agregat, gabung: gabung, turunan: turunan, ringkasAgregat: ringkasAgregat };
 })();
