@@ -172,7 +172,7 @@ function uraiDpa(hal) {
 }
 
 /* ===== Laporan RFK per unit: rekapitulasi dan rincian 25 kolom ===== */
-const DINAS_LENGKAP = 'DINAS PEKERJAAN UMUM, PENATAAN RUANG, PERUMAHAN, KAWASAN PERMUKIMAN DAN PERTANAHAN', RFK_VERSI = '2.0.4';
+const DINAS_LENGKAP = 'DINAS PEKERJAAN UMUM, PENATAAN RUANG, PERUMAHAN, KAWASAN PERMUKIMAN DAN PERTANAHAN', RFK_VERSI = VERSI_TAMPILAN;
 const tglLengkap = (t) => (t ? `${+t.slice(8, 10)} ${BULAN[+t.slice(5, 7) - 1]} ${t.slice(0, 4)}` : '');
 /** Dokumen kontrak satu rincian: baris pertama = dokumen terbaru (membawa nilai dan pembayaran), di bawahnya addendum lama dan kontrak awal. */
 function rfkKontrak(p, idRincian) {
