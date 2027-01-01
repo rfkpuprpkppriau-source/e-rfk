@@ -18,13 +18,13 @@ function kartuTugas() {
   if (!d.length) return h`<div class="d-tugas beres">${ik('check_circle')}<div><b>Semua laporan sudah sesuai</b><small>Tidak ada subkegiatan yang perlu dikerjakan. Realisasi sama dengan SPJF dan target sama dengan RAK.</small></div></div>`;
   return h`<div class="d-tugas">${ik('edit_note')}<div><b>${d.length} subkegiatan perlu dikerjakan</b><p>${Object.keys(TUGAS).filter((t) => jml[t]).map((t) => h`<button type="button" class="chip-btn" data-klik="tugasSaring" data-id="${t}" aria-pressed="${f.tugas === t}">${TUGAS[t]} <b>${jml[t]}</b></button>`)}</p></div>${tombol('Mulai kerjakan', 'tugasMulai', { i: 'arrow_forward', k: 'kuning' })}</div>`;
 }
-AKSI.tugasSaring = (e) => { const f = S.f.laporan; f.tugas = f.tugas === e.dataset.id ? '' : e.dataset.id; f.hal = 1; gambar(); };
+AKSI.tugasSaring = (e) => { const f = S.f.laporan; f.tugas = f.tugas === e.dataset.id ? '' : e.dataset.id; f.saran = ''; f.hal = 1; gambar(); };
 AKSI.tugasMulai = () => { tutupLapis(); const f = S.f.laporan.tugas, d = daftarTugas().filter((b) => !f || tugas(b).includes(f)); if (d.length) ke('isi/' + d[0].id); };
 AKSI.berikutnya = () => { const M = S.M, id = M.b.id; if (M.kotor && !AKSI.simpanRfk()) return; const b = tugasLanjut(id).b; if (b) ke('isi/' + b.id); else ke('laporan'); };
 
 /* ---------- Daftar subkegiatan ---------- */
 const PER_L = 20;
-function saringLap() { const f = S.f.laporan = S.f.laporan || {}; return S.sub.filter((b) => (!f.unit || b.u === f.unit) && cocokCari(b, f.q) && (!f.tugas || tugas(b).includes(f.tugas)) && (!f.st || Hitung.status(b) === f.st) && (!f.tanda || (f.tanda === 'selisih' ? !!Hitung.selisih(b) : f.tanda === 'masa' ? lewatMasa(b) : f.tanda === 'dev5' ? devSub(b) !== null && Math.abs(devSub(b)) > 5 : Hitung.penanda(b, S.konteks.bulan).includes(f.tanda)))); }
+function saringLap() { const f = S.f.laporan = S.f.laporan || {}; return S.sub.filter((b) => (!f.saran || UJI_SARAN[f.saran](b)) && (!f.unit || b.u === f.unit) && cocokCari(b, f.q) && (!f.tugas || tugas(b).includes(f.tugas)) && (!f.st || Hitung.status(b) === f.st) && (!f.tanda || (f.tanda === 'selisih' ? !!Hitung.selisih(b) : f.tanda === 'masa' ? lewatMasa(b) : f.tanda === 'dev5' ? devSub(b) !== null && Math.abs(devSub(b)) > 5 : Hitung.penanda(b, S.konteks.bulan).includes(f.tanda)))); }
 const devSub = (b) => { const f = Hitung.fisik(b), t = Hitung.rak(b, S.konteks.bulan); return f === null || t === null || !b.p ? null : f - t / b.p * 100; };
 HAL.laporan = {
   judul: () => 'Daftar Subkegiatan',
@@ -32,13 +32,13 @@ HAL.laporan = {
     if (!S.konteks.tahun) return belumTahun(); const f = S.f.laporan = S.f.laporan || {}, d = saringLap().sort((x, y) => !x.p - !y.p), hal = Math.min(f.hal || 1, Math.max(1, Math.ceil(d.length / PER_L))), a = isianAgg(Hitung.agregat(S.sub.filter((b) => !f.unit || b.u === f.unit), S.konteks.bulan));
     return h`${S.konteks.maintenance ? banner('kuning', 'build', 'Portal sedang dalam pemeliharaan. Penyimpanan dihentikan sementara.') : ''}${peringatanBulan()}${S.unit.length > 1 ? h`<div class="segmen" role="group" aria-label="Unit"><button type="button" data-klik="lapUnit" data-id="" aria-pressed="${!f.unit}">Semua unit saya</button>${S.unit.map((u) => h`<button type="button" data-klik="lapUnit" data-id="${u.id}" aria-pressed="${f.unit === u.id}">${u.s}</button>`)}</div>` : ''}
     <div class="d-tiga">${kartuPagu(a, S.unit.length === 1 ? S.unit[0].n : f.unit ? unitNama(f.unit) : 'Semua unit saya')}${kartuFisik(a)}${kartuUang(a)}</div>
-    ${kartuBagi()}${kartuTugas()}
+    ${kartuBagi()}${kartuTugas()}${pitaSaran(f)}
     ${panelPenuh('laporan', 'Daftar Subkegiatan', h`<span class="chip">${d.length} subkegiatan</span>`, '', h`<div class="saring dalam"><label class="cari">${ik('search')}<input name="q" value="${f.q || ''}" data-ubah="lapCari" placeholder="Cari kode atau nama subkegiatan" aria-label="Cari subkegiatan"></label>${pilihan('saring', [['', 'Tampilkan semua'], ...Object.keys(STATUS).map((k) => ['st:' + k, STATUS[k][0]]), ['tanda:selisih', 'Realisasi belum sesuai SPJF'], ['tanda:target_beda', 'Target belum sesuai RAK'], ['tanda:dev5', 'Deviasi fisik > 5'], ['tanda:masa', 'Kontrak lewat masa pelaksanaan'], ['tanda:fisik_bawah', 'Fisik di bawah keuangan'], ['tanda:tanpa_keterangan', 'Keterangan belum diisi']], f.st ? 'st:' + f.st : f.tanda ? 'tanda:' + f.tanda : '', { ubah: 'lapSaring', label: 'Saring subkegiatan' })}<span class="regang"></span>${tombol('Isi dari Excel', 'manualBuka', { i: 'upload_file', mati: !!S.konteks.maintenance })}${tombol('Unduh RFK', 'rfkDetail', { i: 'download' })}</div>
     ${tabel([...kolomSub(true), { t: 'Status', f: stLencana }, { t: 'Aksi', k: 'tengah', f: (b) => { const isi = S.saya.peran === 'OPERATOR' && !b.kc, draf = S.draf[b.id] && !S.simpan[b.id]; return tombol(!isi ? 'Lihat' : draf ? 'Lanjutkan' : b.lp ? 'Ubah' : 'Isi', 'ke', { id: 'isi/' + b.id, i: isi ? 'edit' : 'visibility', k: isi && (draf || !b.lp) ? 'utama' : 'halus' }); } }], d.slice((hal - 1) * PER_L, hal * PER_L), { klik: 'bukaIsi', kartu: 1, nama: 'Daftar subkegiatan', kosong: kosong('Tidak ada subkegiatan yang cocok dengan saringan.') })}${halaman(d.length, hal, PER_L, 'lapHal')}`)}`;
   }
 };
 AKSI.bukaIsi = (e) => ke('isi/' + e.dataset.id); AKSI.lapUnit = (e) => { S.f.laporan.unit = e.dataset.id; S.f.laporan.hal = 1; gambar(); }; AKSI.lapHal = (e) => { S.f.laporan.hal = +e.dataset.id; gambar(); window.scrollTo(0, 0); };
-UBAH.lapCari = tunda((e) => { S.f.laporan.q = e.value; S.f.laporan.hal = 1; gambar(); }, 120); UBAH.lapSaring = (e) => { const [k, v] = e.value.split(':'); Object.assign(S.f.laporan, { st: '', tanda: '', hal: 1 }, k ? { [k]: v } : {}); gambar(); };
+UBAH.lapCari = tunda((e) => { S.f.laporan.q = e.value; S.f.laporan.hal = 1; gambar(); }, 120); UBAH.lapSaring = (e) => { const [k, v] = e.value.split(':'); Object.assign(S.f.laporan, { st: '', tanda: '', saran: '', hal: 1 }, k ? { [k]: v } : {}); gambar(); };
 
 /** Kontrak yang dihitung, tanggal selesainya sudah lewat, dan fisiknya belum 100%. */
 const kontrakLewat = (a, K) => { const k = K[a.id_kontrak]; return !!k && a.ikut && Hitung.kontrakDihitung(k) && !!k.selesai && k.selesai < S.konteks.tanggal && Number(a.fisik || 0) < 100; };
