@@ -27,6 +27,7 @@ const UJI_SARAN = {
   bayar: (b) => terbuka(b) && alokasiSub(b).some(([a, k]) => Number(a.fisik || 0) >= 100 && Hitung.sen(a.pembayaran) < nilaiAlokasi(a, k)),
   lama: (b) => terbuka(b) && !!b.lp && !!S.konteks.waktuSpjf && b.lp.w < S.konteks.waktuSpjf && Hitung.fisik(b) < 99.995 && !['kurang', 'lebih', 'rak', 'fisik0', 'fisik'].some((k) => UJI_SARAN[k](b)),
   serap: (b) => b.p > 0 && ada(b.sj) && !!b.rb && (Hitung.rak(b, S.konteks.bulan) - b.sj) / b.p * 100 > SERAP_TERTINGGAL,
+  sp2d: (b) => sp2dSiap() && terbuka(b) && belumSp2d(b) > 0,
   blud: (b) => b.bm === 'luar' && !b.kc && !!S.konteks.posisiSpjf && (!b.bt || b.bt < S.konteks.posisiSpjf),
   tanpaRak: (b) => b.p > 0 && !!S.konteks.batchRak && !b.rb,
   tanpaSpjf: (b) => b.p > 0 && !!S.konteks.batchSpjf && !ada(b.sj)
@@ -50,19 +51,20 @@ const KATA_SARAN = {
   bayar: ['memiliki kontrak yang fisiknya 100%, tetapi belum dibayar penuh', 'Periksa apakah tagihan atau retensinya masih berjalan. Catat pembayarannya setelah SP2D terbit.', 'Tanyakan kepada unit terkait apakah tagihan atau retensinya masih berjalan.'],
   lama: ['terakhir disimpan sebelum SPJF terbaru masuk', 'Angkanya masih cocok. Periksa apakah fisik dan keterangannya perlu diperbarui.', 'Angkanya masih cocok. Fisik dan keterangannya mungkin perlu diperbarui Operator.'],
   serap: [`penyerapannya tertinggal lebih dari ${SERAP_TERTINGGAL} poin dari RAK`, 'Tuliskan kendala dan rencana percepatannya pada keterangan, supaya pimpinan mengetahui penyebabnya.', 'Bahas kendalanya dengan unit terkait, mulai dari yang pagunya paling besar.'],
+  sp2d: ['memiliki pembayaran SP2D yang belum dipilih', 'Buka tombol SP2D pada rekeningnya, lalu pilih item, pekerjaan, atau kontrak untuk tiap pembayaran.', 'Minta Operator memilih item, pekerjaan, atau kontrak untuk tiap pembayaran. Aplikasi tidak memilihkannya.'],
   blud: ['nilai BLUD-nya lebih lama dari posisi SPJF', 'Perbarui nilai kumulatif dan tanggal posisinya pada menu BLUD.', 'Perbarui nilainya pada menu BLUD, atau minta unitnya mengisi.'],
   tanpaRak: ['tidak ditemukan pada RAK', '', 'Periksa kode subkegiatan pada berkas RAK, lalu impor ulang. Tanpa RAK, targetnya tidak punya pembanding.'],
   tanpaSpjf: ['tidak ditemukan pada SPJF', '', 'Wajar bila belum ada realisasi. Bila sudah ada, periksa kode subkegiatan pada berkas SPJF.']
 };
 /** Urutan dan golongan: 1 = kerjakan dahulu, 2 = sebaiknya diperiksa, 3 = informasi. */
 const SARAN_PERAN = {
-  OPERATOR: { draf: 1, rk: 1, kosong: 1, lebihPagu: 1, kurang: 1, lebih: 1, fisik0: 1, masa: 1, rak: 2, fisik: 2, dekat: 2, bayar: 2, blud: 2, pagu: 3, dpa: 3, serap: 3, lama: 3 },
-  ADMIN: { pagu: 1, dpa: 1, spjfPagu: 1, rk: 1, kosong: 1, lebihPagu: 1, kurang: 1, lebih: 1, masa: 1, fisik0: 2, rak: 2, fisik: 2, tanpaRak: 2, dekat: 2, bayar: 2, blud: 2, serap: 3, tanpaSpjf: 3 },
+  OPERATOR: { draf: 1, rk: 1, kosong: 1, lebihPagu: 1, kurang: 1, lebih: 1, fisik0: 1, masa: 1, sp2d: 2, rak: 2, fisik: 2, dekat: 2, bayar: 2, blud: 2, pagu: 3, dpa: 3, serap: 3, lama: 3 },
+  ADMIN: { pagu: 1, dpa: 1, spjfPagu: 1, rk: 1, kosong: 1, lebihPagu: 1, kurang: 1, lebih: 1, masa: 1, fisik0: 2, rak: 2, fisik: 2, sp2d: 2, tanpaRak: 2, dekat: 2, bayar: 2, blud: 2, serap: 3, tanpaSpjf: 3 },
   KEPALA: { rk: 1, pagu: 1, kosong: 1, kurang: 1, lebih: 1, masa: 1, rak: 2, dekat: 2, serap: 3 },
   PIMPINAN: { rk: 1, pagu: 1, kosong: 1, kurang: 1, lebih: 1, rak: 2, serap: 3 }
 };
 SARAN_PERAN.SUBADMIN = SARAN_PERAN.ADMIN;
-const IKON_SARAN = { draf: 'edit_note', kosong: 'edit_note', rk: 'sync', pagu: 'lock', dpa: 'folder_open', masa: 'calendar_month', dekat: 'calendar_month', bayar: 'payments', blud: 'account_balance_wallet', serap: 'monitoring', lama: 'history' };
+const IKON_SARAN = { draf: 'edit_note', kosong: 'edit_note', rk: 'sync', pagu: 'lock', dpa: 'folder_open', masa: 'calendar_month', dekat: 'calendar_month', bayar: 'payments', sp2d: 'payments', blud: 'account_balance_wallet', serap: 'monitoring', lama: 'history' };
 const adminSaran = () => ['ADMIN', 'SUBADMIN'].includes(S.saya.peran);
 /** Kontrak ikut dimuat bersama isian. Admin baru dihitung bila isian semua subkegiatan sudah dimuat, supaya jumlahnya tidak sebagian. */
 const kontrakSiap = () => !adminSaran() || S.sub.every((b) => b.kc || (S.paket[b.id] || {}).tanda === tandaPaket(b));
@@ -80,6 +82,10 @@ function saranData() {
   if (I && !k.batchRak) taruh(1, 'upload_file', 'RAK belum diimpor', 'Impor Anggaran Kas dari SIPD, supaya target punya pembanding.', 'impor:RAK', 'Impor');
   if (I && !k.posisiSpjf) taruh(1, 'upload_file', 'SPJF belum diimpor', 'Impor LPJ/SPJF dari SIPD, supaya realisasi punya pembanding.', 'impor:SPJF', 'Impor');
   else if (I && umur > 0 && (tutup || umur >= UMUR_DATA)) taruh(1, 'upload_file', `SPJF terakhir masih posisi ${tgl(k.posisiSpjf)}`, `Impor LPJ/SPJF posisi ${tutup ? tgl(k.tanggal) : 'terbaru'} lebih dahulu, sebelum meminta Operator mencocokkan angkanya.`, 'impor:SPJF', 'Impor');
+  if (I && S.saya.semua && sp2dSiap() && S.sub.length) {
+    if (!k.batchSp2d) taruh(2, 'payments', 'SP2D belum diimpor', 'Impor "Laporan Realisasi Per Dokumen" dari SIPD, supaya Operator melihat pembayaran tiap rekening dan memilih item atau pekerjaannya.', 'impor:SP2D', 'Impor');
+    else if (k.posisiSpjf && k.posisiSp2d.slice(0, 7) < k.posisiSpjf.slice(0, 7)) taruh(2, 'payments', `SP2D baru sampai ${tgl(k.posisiSp2d)}`, `SPJF sudah posisi ${tgl(k.posisiSpjf)}. Impor SP2D bulan sesudahnya supaya keduanya sebanding.`, 'impor:SP2D', 'Impor');
+  }
   if (k.bedaBulan) taruh(2, 'calendar_month', `Bulan RAK (${namaBulan(k.bulan)}) berbeda dari bulan SPJF (${tgl(k.posisiSpjf)})`, A ? 'Impor SPJF bulan yang sama, atau atur Bulan RAK pada Sistem, tab Pemeliharaan.' : 'Impor SPJF bulan yang sama, atau minta Administrator mengatur Bulan RAK.', A ? 'sistem:pelihara' : '', 'Atur');
   if (!A) return d;
   const X = S.admin && S.admin.unit ? S.admin : null, adaSub = new Set(S.sub.map((b) => b.u));
@@ -99,7 +105,7 @@ function pemberitahuan() {
   if (A) d.push(...saranData());
   else if (k.bedaBulan) d.push({ g: 3, i: 'calendar_month', t: `Bulan RAK (${namaBulan(k.bulan)}) berbeda dari bulan SPJF (${tgl(k.posisiSpjf)})`, s: O ? 'Selisih target dan realisasi bisa berubah setelah Administrator mengimpor data terbaru.' : '' });
   if (k.tahun) Object.entries(SARAN_PERAN[p] || {}).forEach(([u, g]) => {
-    if (['masa', 'dekat', 'bayar'].includes(u) && !kon) return; if (u === 'blud' && O && !S.unit.some((x) => x.b)) return;
+    if (['masa', 'dekat', 'bayar', 'sp2d'].includes(u) && !kon) return; if (u === 'blud' && O && !S.unit.some((x) => x.b)) return;
     const x = S.sub.filter(UJI_SARAN[u]); if (!x.length) return; const K = KATA_SARAN[u], beda = u === 'kurang' || u === 'lebih' ? 'Selisih ' + singkat(Math.abs(x.reduce((a, b) => a + Hitung.selisih(b), 0))) : '';
     d.push({ g, u, n: x.length, i: IKON_SARAN[u] || (g === 1 ? 'error' : 'warning'), t: `${x.length} subkegiatan ${K[0]}`, s: O ? K[1] : A ? K[2] : '', r: [beda, sebaran(x)].filter(Boolean).join('. '), ke: 'uji:' + u, tb: O && g < 3 && x.length === 1 && u !== 'blud' ? 'Kerjakan' : 'Lihat' });
   });

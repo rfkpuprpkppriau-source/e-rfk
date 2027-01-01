@@ -3,7 +3,7 @@
 const S = { token: '', saya: null, konteks: {}, unit: [], sub: [], arsip: [], paket: {}, kontrak: {}, admin: null, versi: '', f: {}, simpan: {} };
 const HAL = {}, AKSI = {}, UBAH = {};                       // halaman, penangan klik, penangan input
 const BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'], BLN = BULAN.map((b) => (b === 'Agustus' ? 'Agu' : b.slice(0, 3)));
-const VERSI_TAMPILAN = '2.1.8';                              // versi berkas di GitHub Pages, tampil di Sistem > Status
+const VERSI_TAMPILAN = '2.2.0';                              // versi berkas di GitHub Pages, tampil di Sistem > Status
 const PERAN = { ADMIN: 'Administrator', SUBADMIN: 'Subadmin Keuangan', OPERATOR: 'Operator', KEPALA: 'Kepala Bidang/UPT', PIMPINAN: 'Pimpinan', TV: 'TV Mode' };
 const $ = (q, a) => (a || document).querySelector(q), $$ = (q, a) => [...(a || document).querySelectorAll(q)];
 
@@ -75,7 +75,7 @@ async function akhiriLokal(pesan) {
 }
 
 /* ---------- Muat dan segarkan data ---------- */
-const tandaPaket = (b) => [b.d, b.lp ? b.lp.v : 0, S.konteks.batchRak, S.konteks.batchSpjf, S.konteks.bulan].join('|');
+const tandaPaket = (b) => [b.d, b.lp ? b.lp.v : 0, S.konteks.batchRak, S.konteks.batchSpjf, S.konteks.batchSp2d, S.konteks.bulan].join('|');
 function terapkan(d) { Object.assign(S, { versi: d.versi, konteks: d.konteks, unit: d.unit, sub: d.sub, arsip: d.arsip, agg: d.agg, rakBulan: d.rakBulan, saya: d.saya, waktu: Date.now() }); }
 const simpanLokal = tunda(() => S.saya && IDB.taruh('boot', { id: S.saya.id, versi: S.versi, konteks: S.konteks, unit: S.unit, sub: S.sub, arsip: S.arsip, agg: S.agg, rakBulan: S.rakBulan, saya: S.saya }), 300);
 let sedangMuat = null;
