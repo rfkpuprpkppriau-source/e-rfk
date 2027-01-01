@@ -3,7 +3,7 @@
 const S = { token: '', saya: null, konteks: {}, unit: [], sub: [], arsip: [], paket: {}, kontrak: {}, admin: null, versi: '', f: {}, simpan: {} };
 const HAL = {}, AKSI = {}, UBAH = {};                       // halaman, penangan klik, penangan input
 const BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'], BLN = BULAN.map((b) => (b === 'Agustus' ? 'Agu' : b.slice(0, 3)));
-const VERSI_TAMPILAN = '2.2.1';                              // versi berkas di GitHub Pages, tampil di Sistem > Status
+const VERSI_TAMPILAN = '2.2.2';                              // versi berkas di GitHub Pages, tampil di Sistem > Status
 const PERAN = { ADMIN: 'Administrator', SUBADMIN: 'Subadmin Keuangan', OPERATOR: 'Operator', KEPALA: 'Kepala Bidang/UPT', PIMPINAN: 'Pimpinan', TV: 'TV Mode' };
 const $ = (q, a) => (a || document).querySelector(q), $$ = (q, a) => [...(a || document).querySelectorAll(q)];
 
@@ -221,14 +221,14 @@ function salahkan(f, s) { $$('.salah', f).forEach((e) => { e.textContent = ''; }
 
 /* ---------- Kerangka dan navigasi ---------- */
 const MENU = {
-  ADMIN: [['ringkasan', 'Ringkasan Dinas', 'dashboard'], ['pimpinan', 'Dashboard Pimpinan', 'monitoring'], ['subkegiatan', 'RFK per Subkegiatan', 'list_alt'], ['tahun', 'Tahun dan Revisi', 'calendar_month'], ['dpa', 'Kelola DPA', 'folder_open'], ['impor', 'Impor Data', 'upload_file'], ['blud', 'BLUD', 'account_balance_wallet'], ['rekap', 'Rekap', 'summarize'], ['ekspor', 'Ekspor', 'download'], ['sistem', 'Sistem', 'settings']],
-  SUBADMIN: [['ringkasan', 'Ringkasan Dinas', 'dashboard'], ['pimpinan', 'Dashboard Pimpinan', 'monitoring'], ['subkegiatan', 'RFK per Subkegiatan', 'list_alt'], ['dpa', 'Status DPA', 'folder_open'], ['impor', 'Impor Data', 'upload_file'], ['blud', 'BLUD', 'account_balance_wallet'], ['rekap', 'Rekap', 'summarize'], ['ekspor', 'Ekspor', 'download']],
-  OPERATOR: [['laporan', 'Laporan Pekerjaan', 'list_alt'], ['unit', 'Dashboard Unit', 'dashboard'], ['blud', 'BLUD', 'account_balance_wallet'], ['rekap', 'Rekap', 'description']],
+  ADMIN: [['ringkasan', 'Ringkasan Dinas', 'dashboard'], ['pimpinan', 'Dashboard Pimpinan', 'monitoring'], ['subkegiatan', 'RFK per Subkegiatan', 'list_alt'], ['tahun', 'Tahun dan Revisi', 'calendar_month'], ['dpa', 'Kelola DPA', 'folder_open'], ['impor', 'Impor Data', 'upload_file'], ['blud', 'BLUD', 'account_balance_wallet'], ['rekap', 'Rekap', 'summarize'], ['ekspor', 'Ekspor', 'download'], ['sistem', 'Sistem', 'settings'], ['panduan', 'Panduan Operator', 'info']],
+  SUBADMIN: [['ringkasan', 'Ringkasan Dinas', 'dashboard'], ['pimpinan', 'Dashboard Pimpinan', 'monitoring'], ['subkegiatan', 'RFK per Subkegiatan', 'list_alt'], ['dpa', 'Status DPA', 'folder_open'], ['impor', 'Impor Data', 'upload_file'], ['blud', 'BLUD', 'account_balance_wallet'], ['rekap', 'Rekap', 'summarize'], ['ekspor', 'Ekspor', 'download'], ['panduan', 'Panduan Operator', 'info']],
+  OPERATOR: [['laporan', 'Laporan Pekerjaan', 'list_alt'], ['unit', 'Dashboard Unit', 'dashboard'], ['blud', 'BLUD', 'account_balance_wallet'], ['rekap', 'Rekap', 'description'], ['panduan', 'Panduan', 'info']],
   KEPALA: [['unit', 'Dashboard Unit', 'dashboard'], ['rekap', 'Rekap', 'description']],
   PIMPINAN: [['pimpinan', 'Dashboard Pimpinan', 'monitoring'], ['rekap', 'Rekap', 'description'], ['tv', 'TV Mode', 'tv']], TV: [['tv', 'TV Mode', 'tv']]
 };
 /** Kelompok menu samping. Menu yang tidak dimiliki peran dilewati. */
-const MENU_GRUP = [['Menu utama', ['ringkasan', 'pimpinan', 'laporan', 'unit', 'tv']], ['Pelaporan', ['subkegiatan', 'rekap', 'ekspor']], ['Data anggaran', ['tahun', 'dpa', 'impor', 'blud']], ['Pengaturan', ['sistem']]];
+const MENU_GRUP = [['Menu utama', ['ringkasan', 'pimpinan', 'laporan', 'unit', 'tv']], ['Pelaporan', ['subkegiatan', 'rekap', 'ekspor']], ['Data anggaran', ['tahun', 'dpa', 'impor', 'blud']], ['Pengaturan', ['sistem']], ['Bantuan', ['panduan']]];
 const menuSaya = () => MENU[S.saya.peran].filter((m) => (m[0] !== 'blud' || S.saya.peran !== 'OPERATOR' || S.unit.some((u) => u.b)) && (m[0] !== 'impor' || S.saya.hakImpor));
 const rute = () => { const p = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent), m = menuSaya(), bebas = { isi: ['OPERATOR', 'KEPALA', 'ADMIN', 'SUBADMIN'], unitrinci: ['PIMPINAN', 'ADMIN', 'SUBADMIN'], tv: ['ADMIN', 'SUBADMIN'] }; return m.some((x) => x[0] === p[0]) || (bebas[p[0]] || []).includes(S.saya.peran) ? { h: p[0], id: p[1] || '' } : { h: m[0][0], id: '' }; };
 const ke = (x) => { if (location.hash === '#/' + x) gambar(); else location.hash = '#/' + x; };
