@@ -8,15 +8,15 @@ const kunciRek = (r) => String(r || '').replace(/\s+/g, '').replace(/\.+$/, '').
 /**
  * Kelompokkan pembayaran menurut rekening. Setiap rekening: { bayar, tujuan, perlu, belum, total, pilih }.
  * tujuan = baris isian pada rekening itu; item yang berkontrak diwakili kontraknya. perlu = ada lebih dari satu tujuan, jadi harus dipilih Operator.
- * Aplikasi tidak pernah menentukan tujuan sendiri.
+ * Tujuan tidak pernah ditetapkan sendiri: aplikasi hanya mengusulkan (lihat usulSp2d), Operator yang menerapkan, memeriksa, lalu menyimpan.
  */
 function susunSp2d(p, urut, alokasi, kontrak, pilih) {
   const R = {}, jumlah = {}; if (!p.sp2d) return { R, jumlah, belum: 0, luar: [] };
   const al = {}, induk = {}; alokasi.forEach((a) => (al[a.id_rincian] = al[a.id_rincian] || []).push(a)); urut.forEach((x) => { induk[x.r.id] = x; });
   const T = {}; urut.filter((x) => x.isi).forEach((x) => {
     const k = kunciRek(x.rek), g = T[k] = T[k] || [], atas = induk[x.r.induk];
-    if (al[x.r.id]) al[x.r.id].forEach((a, i) => { const q = kontrak[a.id_kontrak] || {}; g.push({ ke: a.id, id: x.r.id, t: q.nomor_spk ? `${q.nomor_spk}${q.penyedia ? ' · ' + q.penyedia : ''}` : `Kontrak ${i + 1} (nomor belum diisi)`, g: x.r.uraian }); });
-    else g.push({ ke: x.r.id, id: x.r.id, t: x.r.uraian, g: atas && atas.r.tingkat === 'pekerjaan' ? atas.r.uraian : '' });
+    if (al[x.r.id]) al[x.r.id].forEach((a, i) => { const q = kontrak[a.id_kontrak] || {}; g.push({ ke: a.id, id: x.r.id, a, i: x.r.uraian, p: atas && atas.r.tingkat === 'pekerjaan' ? atas.r.uraian : '', pagu: x.r.pagu, t: q.nomor_spk ? `${q.nomor_spk}${q.penyedia ? ' · ' + q.penyedia : ''}` : `Kontrak ${i + 1} (nomor belum diisi)`, g: x.r.uraian }); });
+    else { const p = atas && atas.r.tingkat === 'pekerjaan' ? atas.r.uraian : ''; g.push({ ke: x.r.id, id: x.r.id, i: x.r.uraian, p, pagu: x.r.pagu, t: x.r.uraian, g: p }); }
   });
   const P = {}; pilih.forEach((x) => (P[x.b] = P[x.b] || []).push(x)); let belum = 0; const luar = [];
   p.sp2d.forEach((b) => {
@@ -56,17 +56,89 @@ function isiDariSp2d(M, ke, n) {
 }
 AKSI.pakaiSp2d = (e) => { const M = S.M, ke = e.dataset.id; isiDariSp2d(M, ke, M.s.jumlah[ke] || 0); kotor(); gambarTetap(); };
 
+/* ---------- Usulan pencocokan ---------- */
+const UMUM_SP2D = new Set('pembayaran bayar termyn termin sebesar dari pada atas untuk dan yang pekerjaan kegiatan belanja biaya nilai retensi uang muka sisa terakhir pertama kedua ketiga bap no nomor tgl tanggal ta tahun anggaran bidang bid dinas prov provinsi kab kabupaten kota riau puprpkpp pupr cipta karya tunda paket pihak tahap kontrak kontraktual di ke dgn dengan serta'.split(' '));
+/** Kata jenis pekerjaan: "Pengawasan Rehabilitasi X" dan "Rehabilitasi X" adalah dua pekerjaan yang berbeda. */
+const JENIS_SP2D = new Set('perencanaan pengawasan manajemen supervisi review reviu appraisal ded studi'.split(' '));
+/** Kata pembeda dari satu keterangan. Bagian umum seperti "Termyn I", "Jaminan Pemeliharaan 5%", dan nomor BAP dibuang lebih dahulu. */
+const kataSp2d = (t) => [...new Set(String(t || '').toLowerCase().replace(/\bbap\b.*$/, ' ').replace(/\b(termyn|termin|tahap)\s+(ke\s*)?[ivx\d]+\b/g, ' ').replace(/jaminan\s+pemeliharaan(\s+konsultansi)?/g, ' ').replace(/[\d.,]+\s*%/g, ' ').replace(/[^a-z0-9]+/g, ' ').split(' ').filter((x) => x && !UMUM_SP2D.has(x)))];
+/** Sama, atau salah ketik kecil pada kata yang panjang, misalnya "Bengunan" dan "Bangunanan". */
+function miripKata(a, b) {
+  if (a === b) return true; const p = Math.min(a.length, b.length), s = Math.abs(a.length - b.length); if (p < 6 || s > 2 || /\d/.test(a + b)) return false; if (a.startsWith(b) || b.startsWith(a)) return true; if (s > 1) return false;
+  let i = 0, j = 0; while (i < p && a[i] === b[i]) i++; while (j < p - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++; return Math.max(a.length, b.length) - i - j <= 1;
+}
+const padatSp2d = (t) => String(t || '').toUpperCase().replace(/[^A-Z0-9]/g, ''), padatPt = (t) => padatSp2d(String(t || '').toUpperCase().replace(/^\s*(CV|PT|UD|FA|KOPERASI)\b\.?/, ''));
+/**
+ * Usulan tujuan tiap pembayaran pada satu rekening: { [id pembayaran]: { ke, kuat, s: [alasan] } }. Tidak mengubah apa pun.
+ * Yang dibandingkan: kata pembeda pada nama pekerjaan dan item, nomor kontrak, penyedia, lalu nilai. Dua tujuan yang sama kuatnya tidak diusulkan.
+ * kuat = boleh diterapkan sekaligus; selain itu hanya ditampilkan sebagai kemungkinan. Usulan yang jumlahnya melampaui nilai tujuannya tidak pernah kuat.
+ * bayar: { id, c: keterangan, s: sen }, tujuan: { ke, i: item, g: pekerjaan, no: [nomor kontrak], p: penyedia, n: [nilai pembanding, sen], maks: sen }
+ */
+function usulSp2d(bayar, tujuan) {
+  const T = tujuan.map((t) => ({ t, k: [kataSp2d(t.i), kataSp2d(t.g), kataSp2d(t.g + ' ' + t.i)].filter((x) => x.length), no: t.no.map(padatSp2d).filter((x) => x.length > 7), p: padatPt(t.p) })), H = {}, jml = {};
+  const kosa = [...new Set(T.flatMap((x) => x.k.flat()))], bobot = Object.fromEntries(kosa.map((w) => [w, Math.log((T.length + .6) / T.filter((x) => x.k.some((k) => k.includes(w))).length) + (JENIS_SP2D.has(w) ? 1 : 0)])), berat = (d) => d.reduce((n, x) => n + bobot[x], 0);
+  bayar.forEach((b) => {
+    const kata = kataSp2d(b.c), ada = new Set(kosa.filter((x) => kata.some((y) => miripKata(x, y)))), A = berat([...ada]), teks = padatSp2d(b.c), nilai = T.map((x) => {
+      const d = x.k.map((k) => { const B = berat(k); return A + B ? 2 * berat(k.filter((y) => ada.has(y))) / (A + B) : 0; }), nama = d.length ? Math.max(...d) * .8 + d[d.length - 1] * .2 : 0, no = x.no.some((n) => teks.includes(n)), pt = x.p.length > 5 && teks.includes(x.p);
+      return { x, nama, no, pt, n: x.t.n.some((n) => n && Math.abs(n - b.s) < 100), kata: no || pt || x.k.some((k) => k.some((y) => ada.has(y) && /[a-z]{4}/.test(y))), v: nama + (no ? .6 : 0) + (pt ? .3 : 0) };
+    }).filter((z) => z.kata).sort((a, c) => c.v - a.v); if (!nilai.length) return;
+    const a = nilai[0], dekat = nilai.filter((z) => a.v - z.v < .12), sama = dekat.filter((z) => z.n), u = a.v >= .55 && dekat.length === 1 ? a : a.v >= .3 && sama.length === 1 ? sama[0] : null; if (!u) return;
+    H[b.id] = { ke: u.x.t.ke, kuat: u.no || u.nama >= (u.n || u.pt ? .5 : .7), s: [u.no && 'nomor kontrak', u.nama >= .5 && 'nama pekerjaan', u.pt && 'penyedia', u.n && 'nilai'].filter(Boolean) }; jml[u.x.t.ke] = (jml[u.x.t.ke] || 0) + b.s;
+  });
+  tujuan.forEach((t) => { if (t.maks && jml[t.ke] > t.maks + 100) Object.values(H).forEach((u) => { if (u.ke === t.ke) u.kuat = false; }); }); return H;
+}
+/** Usulan satu rekening pada laporan yang sedang dibuka. Dihitung ulang hanya bila nama, nomor, penyedia, atau nilai kontraknya berubah. */
+function usulanRek(M, g) {
+  if (!g || !g.perlu || M.baca || g.rek.startsWith('5.1.02.04')) return {};   // satu perjalanan dinas biasanya terbagi ke uang harian, transport, dan penginapan
+  const K = kontrakM(), T = g.tujuan.map((t) => { const k = t.a ? K[t.a.id_kontrak] || {} : {}, n = t.a ? nilaiBaris(t.a) : Hitung.sen(t.pagu); return { ke: t.ke, i: t.i, g: t.p, no: [k.nomor_spk, ...(k.addendum || []).map((d) => d.nomor)].filter(Boolean), p: k.penyedia || '', n: [n, t.a ? Hitung.sen(t.a.nilai) : 0], maks: n }; });
+  const kunci = JSON.stringify(T), C = M.usul = M.usul || {}; if (!C[g.rek] || C[g.rek].kunci !== kunci) C[g.rek] = { kunci, H: usulSp2d(g.bayar.map((b) => ({ id: b.id, c: b.c, s: Hitung.sen(b.n) })), T) }; return C[g.rek].H;
+}
+/** baru = belum dipilih dan punya usulan kuat; beda = sudah dipilih ke satu tujuan, tetapi usulan kuatnya ke tujuan lain. */
+function usulanKeadaan(M, g) {
+  const H = usulanRek(M, g), o = { H, baru: [], beda: [] }; if (!Object.keys(H).length) return o; const P = {}; M.pilih.forEach((x) => { if (x.ke) (P[x.b] = P[x.b] || []).push(x); });
+  g.bayar.forEach((b) => { const u = H[b.id], p = (P[b.id] || []).filter((x) => g.sah.has(x.ke)); if (!u || !u.kuat) return; if (!p.length) { if (!SD || !SD.bagi.has(b.id)) o.baru.push(b); } else if (p.length === 1 && p[0].ke !== u.ke) o.beda.push(b); }); return o;
+}
+const rekSp2d = (M) => Object.values((M.s && M.s.R) || {}).filter((g) => g.perlu);
+/** Jalankan perubahan pilihan dengan tombol Urungkan. */
+function denganUrung(M, teks, f) {
+  const lama = JSON.stringify([M.pilih, M.isian, M.alokasi, M.cocok || 0]); ubahPilihan(M, f); if (SD) gambarSp2d(); else gambarTetap();
+  toast(teks, 'hijau', ['Urungkan', () => { if (S.M !== M) return; [M.pilih, M.isian, M.alokasi, M.cocok] = JSON.parse(lama); kotor(); hitungM(); if (SD) gambarSp2d(); else gambarTetap(); }]);
+}
+function terapkanUsulan(M, daftar) {
+  const n = daftar.reduce((a, [, u]) => a + u.baru.length, 0); if (!n) return;
+  denganUrung(M, `${n} pembayaran dicocokkan. Periksa dulu, lalu Simpan RFK.`, () => { M.cocok = (M.cocok || 0) + n; daftar.forEach(([, u]) => { const ids = new Set(u.baru.map((b) => b.id)); M.pilih = M.pilih.filter((x) => !ids.has(x.b)); u.baru.forEach((b) => M.pilih.push({ b: b.id, ke: u.H[b.id].ke, n: b.n })); }); });
+}
+AKSI.sp2dCocokSemua = () => { const M = S.M; terapkanUsulan(M, rekSp2d(M).map((g) => [g, usulanKeadaan(M, g)])); };
+AKSI.sp2dCocok = () => { const M = S.M, g = sp2dDari(M, SD.rek); SD.belum = false; SD.beda = false; SD.cek.clear(); terapkanUsulan(M, [[g, usulanKeadaan(M, g)]]); };
+AKSI.sp2dUsul = (e) => { const b = sp2dB(e.dataset.id), u = usulanRek(S.M, sp2dDari(S.M, SD.rek))[b.id]; if (!u) return; SD.tetap = b.id; SD.cek.delete(b.id); terapkanSp2d(() => pasangSp2d(b, u.ke)); };
+AKSI.sp2dBeda = () => { SD.beda = !SD.beda; SD.belum = false; SD.tetap = ''; SD.cek.clear(); gambarSp2d(); };
+/** Baris yang realisasinya berbeda dari jumlah SP2D, pada rekening yang seluruh pembayarannya sudah dipilih dan tidak ada yang perlu diperiksa. */
+const siapPakai = (M) => rekSp2d(M).filter((g) => !g.belum && !usulanKeadaan(M, g).beda.length).flatMap((g) => bedaSp2d(M, g));
+AKSI.sp2dPakaiLaporan = () => { const M = S.M, d = siapPakai(M); if (!d.length) return; denganUrung(M, `Realisasi ${d.length} baris diisi jumlah SP2D.`, () => d.forEach((t) => isiDariSp2d(M, t.ke, M.s.jumlah[t.ke]))); };
+/** Ajakan di atas tabel isian: mencocokkan seluruh rekening sekaligus. */
+function bannerSp2d() {
+  const M = S.M; if (!sp2dSiap() || M.baca || !M.s || !rekSp2d(M).length) return ''; const d = rekSp2d(M).map((g) => usulanKeadaan(M, g)), n = d.reduce((a, u) => a + u.baru.length, 0);
+  if (n) return banner('biru', 'payments', h`<b>${M.s.belum} pembayaran SP2D belum dipilih.</b> Sistem menemukan pasangan untuk ${n} di antaranya.`, tombol('Cocokkan otomatis', 'sp2dCocokSemua', { k: 'utama' }));
+  const s = siapPakai(M), t = s.length ? ` Realisasi pada ${s.length} baris masih berbeda dari jumlah SP2D.` : '', a = s.length ? tombol('Gunakan jumlah SP2D', 'sp2dPakaiLaporan') : '';
+  return M.cocok && M.kotor ? banner('hijau', 'check_circle', h`<b>${M.cocok} pembayaran SP2D sudah dicocokkan, belum disimpan.</b> Periksa lewat tombol SP2D pada tiap rekening${M.s.belum ? `, pilih sendiri ${M.s.belum} yang tersisa` : ''}, lalu Simpan RFK.${t}`, a) : s.length ? banner('biru', 'payments', h`<b>Semua SP2D pada rekening terkait sudah dipilih.</b>${t}`, a) : '';
+}
+/** Keterangan usulan di bawah pilihan satu pembayaran. */
+function notaUsul(g, b, p) {
+  const u = usulanRek(S.M, g)[b.id], t = u && g.tujuan.find((x) => x.ke === u.ke); if (!t) return ''; const sama = p.length && p[0].ke === u.ke, nama = t.a ? (p.length && p[0].ke === u.ke ? t.i : `${t.i} · ${t.t.split(' · ')[0]}`) : t.p && t.p !== t.i ? `${t.p} · ${t.i}` : t.i, karena = u.s.join(', '); if (p.length && !sama && !u.kuat) return '';
+  return sama ? h`<p class="s-usul sama">${ik('check', 'kecil')}<span>Cocok dari ${karena}: ${nama}</span></p>` : h`<p class="s-usul ${p.length ? 'beda' : ''}"><span><b>${p.length ? 'Periksa, usulan sistem' : u.kuat ? 'Usulan' : 'Mungkin'}:</b> ${nama} <em>(${karena})</em></span><button type="button" class="tautan" data-klik="sp2dUsul" data-id="${b.id}">${p.length ? 'Ganti' : 'Pakai'}</button></p>`;
+}
+
 /* ---------- Di dalam tabel isian ---------- */
 const pilSp2d = (x) => {
-  const g = x.r.tingkat === 'rekening' ? sp2dDari(S.M, x.rek) : null; if (!g) return '';
-  return h`<button type="button" class="k-laci s-laci ${g.belum ? 'perlu' : ''}" data-klik="sp2dBuka" data-id="${g.rek}" title="Lihat pembayaran SP2D pada rekening ini">${ik('payments')}<span>${g.bayar.length} SP2D${g.belum ? h`, ${g.belum} belum dipilih` : ''}</span>${g.belum ? '' : g.perlu ? ik('check') : ''}</button>`;
+  const g = x.r.tingkat === 'rekening' ? sp2dDari(S.M, x.rek) : null; if (!g) return ''; const beda = usulanKeadaan(S.M, g).beda.length;
+  return h`<button type="button" class="k-laci s-laci ${g.belum || beda ? 'perlu' : ''}" data-klik="sp2dBuka" data-id="${g.rek}" title="Lihat pembayaran SP2D pada rekening ini">${ik('payments')}<span>${g.bayar.length} SP2D${g.belum ? h`, ${g.belum} belum dipilih` : ''}${beda ? h`, ${beda} perlu diperiksa` : ''}</span>${g.belum || beda ? '' : g.perlu ? ik('check') : ''}</button>`;
 };
 /** Perbandingan realisasi satu baris dengan jumlah SP2D yang dipilih untuknya. */
 const capSp2d = (ke, real) => { const n = ((S.M.s || {}).jumlah || {})[ke]; if (!n) return ''; return n === real ? h`<span class="s-cocok" title="SP2D ${rps(n)}">${ik('check', 'kecil')}Sesuai SP2D</span>` : h`<span>SP2D ${rpk(n)}</span>${tautanBaris('Gunakan', 'pakaiSp2d', ke, 'Realisasi diisi dengan jumlah SP2D yang dipilih untuk baris ini')}`; };
 const capSp2dK = (a) => capSp2d(a.id, Hitung.sen(a.pembayaran));
 
 /* ---------- Daftar pembayaran satu rekening ---------- */
-let SD = null;                                               // { rek, q, belum, cek: Set, bagi: Set, ke, batas }
+let SD = null;                                               // { rek, q, belum, beda, cek: Set, bagi: Set, ke, batas }
 AKSI.sp2dBuka = (e) => {
   const rek = e.dataset.id, g = sp2dDari(S.M, rek); if (!g) return; SD = { rek, q: '', belum: g.belum > 0 && !S.M.baca, cek: new Set(), bagi: new Set(), ke: '', batas: 60 };
   lapis(h`<div class="lapis-isi s-isi"><div id="sp2d-kepala"></div>${g.bayar.length > 5 || g.perlu ? h`<div class="saring s-saring"><label class="cari">${ik('search')}<input name="sp2dCari" data-ubah="sp2dCari" placeholder="Cari keterangan, nomor, atau nilai" aria-label="Cari pembayaran"></label><span id="sp2d-saring"></span></div>` : ''}<div id="sp2d-daftar"></div></div><footer class="s-kaki" id="sp2d-kaki"></footer>`, { judul: 'Pembayaran SP2D', drawer: true, lebar: 1040, tutup: () => { SD = null; if (S.M && S.r.h === 'isi') gambarTetap(); } });
@@ -75,8 +147,8 @@ AKSI.sp2dBuka = (e) => {
 const pilihanB = (id) => S.M.pilih.filter((x) => x.b === id);
 const sedangBagi = (b) => { const p = pilihanB(b.id); return SD.bagi.has(b.id) || p.length > 1 || (p.length === 1 && Hitung.sen(p[0].n) !== Hitung.sen(b.n)); };
 function saringSp2d(g) {
-  const q = SD.q.trim().toLowerCase(), angkaQ = q.replace(/[^\d]/g, '');
-  return g.bayar.filter((b) => (!SD.belum || b.sisa || SD.tetap === b.id) && (!q || `${b.c} ${b.no} ${b.d}`.toLowerCase().includes(q) || (angkaQ.length > 2 && /^[\d.,\srp]+$/.test(q) && String(Math.round(b.n)).includes(angkaQ))));
+  const q = SD.q.trim().toLowerCase(), angkaQ = q.replace(/[^\d]/g, ''), beda = SD.beda ? new Set(usulanKeadaan(S.M, g).beda.map((b) => b.id)) : null;
+  return g.bayar.filter((b) => (!SD.belum || b.sisa || SD.tetap === b.id) && (!beda || beda.has(b.id) || SD.tetap === b.id) && (!q || `${b.c} ${b.no} ${b.d}`.toLowerCase().includes(q) || (angkaQ.length > 2 && /^[\d.,\srp]+$/.test(q) && String(Math.round(b.n)).includes(angkaQ))));
 }
 function opsiTujuan(g, v, lain) {
   const kel = []; g.tujuan.forEach((t) => { let k = kel.find((x) => x.g === t.g); if (!k) kel.push(k = { g: t.g, d: [] }); k.d.push(t); }); const o = (t) => h`<option value="${t.ke}" ${t.ke === v ? h`selected` : ''}>${t.t.length > 110 ? t.t.slice(0, 108) + '…' : t.t}</option>`;
@@ -87,18 +159,18 @@ const jenisSp2d = (b) => (b.j === 'LS' ? 'LS' : 'UP/GU');
 function selTujuan(g, b) {
   const B = S.M.baca, p = pilihanB(b.id).filter((x) => !x.ke || g.sah.has(x.ke));
   if (B) return p.length ? p.map((x) => h`<div>${namaTujuan(g, x.ke)}${p.length > 1 || b.sisa ? h` <b>${rp(x.n)}</b>` : ''}</div>`) : h`<span class="redup">Belum dipilih</span>`;
-  if (!sedangBagi(b)) return h`<div class="s-satu"><select name="sp2dKe" data-ubah="sp2dKe" data-id="${b.id}" class="${p.length ? '' : 'perlu'}" aria-label="Masuk ke, ${b.c.slice(0, 80)}">${opsiTujuan(g, p.length ? p[0].ke : '')}</select><button type="button" class="tautan" data-klik="sp2dBagi" data-id="${b.id}" title="Satu pembayaran untuk beberapa baris, nilainya Anda ketik">Bagi</button></div>`;
+  if (!sedangBagi(b)) return h`<div class="s-satu"><select name="sp2dKe" data-ubah="sp2dKe" data-id="${b.id}" class="${p.length ? '' : 'perlu'}" aria-label="Masuk ke, ${b.c.slice(0, 80)}">${opsiTujuan(g, p.length ? p[0].ke : '')}</select><button type="button" class="tautan" data-klik="sp2dBagi" data-id="${b.id}" title="Satu pembayaran untuk beberapa baris, nilainya Anda ketik">Bagi</button></div>${notaUsul(g, b, p)}`;
   return h`<div class="s-bagi">${p.map((x, i) => h`<div><select name="sp2dKeB" data-ubah="sp2dKeB" data-id="${b.id}:${i}" class="${x.ke ? '' : 'perlu'}" aria-label="Bagian ${i + 1}, masuk ke">${opsiTujuan(g, x.ke, 'Pilih baris')}</select><input name="sp2dN" data-ubah="sp2dN" data-id="${b.id}:${i}" data-uang inputmode="decimal" value="${x.n ? n2(x.n) : ''}" placeholder="Nilai" aria-label="Nilai bagian ${i + 1}"><button type="button" class="ikon-btn" data-klik="sp2dHapusB" data-id="${b.id}:${i}" aria-label="Hapus bagian ${i + 1}">${ik('delete')}</button></div>`)}<p>${b.sisa ? h`<b class="teks-merah">Sisa ${rp(b.sisa / 100)}</b>` : h`<span class="teks-hijau">Terbagi habis</span>`}<button type="button" class="tautan" data-klik="sp2dTambahB" data-id="${b.id}">Tambah bagian</button><button type="button" class="tautan" data-klik="sp2dSatu" data-id="${b.id}">Batal bagi</button></p></div>`;
 }
 /** Baris tujuan yang realisasinya berbeda dari jumlah SP2D yang dipilih untuknya. */
 const bedaSp2d = (M, g) => g.tujuan.filter((t) => { const n = M.s.jumlah[t.ke], a = M.alokasi.find((x) => x.id === t.ke); return n && n !== (a ? Hitung.sen(a.pembayaran) : M.h.nilai[t.ke].real); });
 AKSI.sp2dPakaiSemua = () => { const M = S.M; bedaSp2d(M, sp2dDari(M, SD.rek)).forEach((t) => isiDariSp2d(M, t.ke, M.s.jumlah[t.ke])); kotor(); hitungM(); gambarSp2d(); };
 function gambarSp2d() {
-  if (!SD || !S.M) return; const M = S.M, g = sp2dDari(M, SD.rek); if (!g) return tutupLapis(); const lain = bedaSp2d(M, g);
+  if (!SD || !S.M) return; const M = S.M, g = sp2dDari(M, SD.rek); if (!g) return tutupLapis(); const lain = bedaSp2d(M, g), U = usulanKeadaan(M, g); if (!U.beda.length && SD.beda && !SD.tetap) SD.beda = false;
   const x = M.h.urut.find((y) => y.r.tingkat === 'rekening' && kunciRek(y.rek) === SD.rek), q = (M.h.rek || {})[x.rek], d = saringSp2d(g), pilihBisa = g.perlu && !M.baca, tampil = d.slice(0, SD.batas), cek = d.filter((b) => SD.cek.has(b.id));
   const a = document.activeElement, fokus = a && a.closest('#sp2d-daftar,#sp2d-kaki,#sp2d-saring') ? `[name="${a.name}"][data-id="${CSS.escape(a.dataset.id || '')}"]` : '';
-  $('#sp2d-kepala').innerHTML = h`<p class="s-rek"><span class="kode">${x.rek}</span> <b>${x.r.uraian}</b></p><dl class="s-angka">${[['Jumlah SP2D', rps(g.total)], ['SPJF', q ? rps(q.sp) : KOSONG], ...(g.perlu ? [['Sudah dipilih', rps(g.pilih)], ['Belum dipilih', rps(g.total - g.pilih), g.total - g.pilih ? 'teks-merah' : 'teks-hijau']] : [])].map(([t, v, k]) => h`<div><dt>${t}</dt><dd class="${k || ''}">${v}</dd></div>`)}</dl>${q && q.sp !== g.total ? banner('kuning', 'warning', `Jumlah SP2D berbeda ${rps(Math.abs(q.sp - g.total))} dari SPJF. Posisi kedua datanya mungkin tidak sama: SP2D ${tgl(S.konteks.posisiSp2d)}, SPJF ${tgl(S.konteks.posisiSpjf)}.`) : ''}${g.perlu ? '' : banner('biru', 'info', 'Rekening ini hanya memiliki satu baris isian, jadi pembayarannya tidak perlu dipilih.')}${g.perlu && !M.baca && lain.length ? banner('biru', 'info', `Realisasi yang sudah terisi pada ${lain.length} baris tidak ikut berubah.${g.belum ? ' Setelah semua pembayaran dipilih, Anda dapat menggantinya dengan jumlah SP2D.' : ' Jumlah SP2D yang Anda pilih berbeda.'}`, g.belum ? '' : tombol('Gunakan jumlah SP2D', 'sp2dPakaiSemua')) : ''}`;
-  const sr = $('#sp2d-saring'); if (sr) sr.innerHTML = g.perlu ? h`<button type="button" class="chip-btn" data-klik="sp2dBelum" aria-pressed="${SD.belum}">Belum dipilih <b>${g.belum}</b></button>${pilihBisa && d.length > 1 ? h`<label class="cek"><input type="checkbox" name="sp2dSemua" data-id="semua" data-ubah="sp2dSemua" ${cek.length && cek.length === d.length ? h`checked` : ''}><span>Tandai semua (${d.length})</span></label>` : ''}` : '';
+  $('#sp2d-kepala').innerHTML = h`<p class="s-rek"><span class="kode">${x.rek}</span> <b>${x.r.uraian}</b></p><dl class="s-angka">${[['Jumlah SP2D', rps(g.total)], ['SPJF', q ? rps(q.sp) : KOSONG], ...(g.perlu ? [['Sudah dipilih', rps(g.pilih)], ['Belum dipilih', rps(g.total - g.pilih), g.total - g.pilih ? 'teks-merah' : 'teks-hijau']] : [])].map(([t, v, k]) => h`<div><dt>${t}</dt><dd class="${k || ''}">${v}</dd></div>`)}</dl>${q && q.sp !== g.total ? banner('kuning', 'warning', `Jumlah SP2D berbeda ${rps(Math.abs(q.sp - g.total))} dari SPJF. Posisi kedua datanya mungkin tidak sama: SP2D ${tgl(S.konteks.posisiSp2d)}, SPJF ${tgl(S.konteks.posisiSpjf)}.`) : ''}${g.perlu ? '' : banner('biru', 'info', 'Rekening ini hanya memiliki satu baris isian, jadi pembayarannya tidak perlu dipilih.')}${U.beda.length ? banner('kuning', 'warning', h`<b>${U.beda.length} pilihan berbeda dari usulan sistem.</b> Nama pekerjaan pada keterangannya lebih cocok dengan baris lain. Periksa sebelum menyimpan.`, SD.beda ? '' : tombol('Lihat', 'sp2dBeda')) : ''}${U.baru.length ? banner('biru', 'payments', h`<b>Sistem menemukan pasangan untuk ${U.baru.length} dari ${g.belum} pembayaran yang belum dipilih.</b> Hasilnya dapat Anda periksa dan ubah sebelum disimpan.`, tombol('Cocokkan otomatis', 'sp2dCocok', { k: 'utama' })) : ''}${g.perlu && !M.baca && lain.length ? banner('biru', 'info', `Realisasi yang sudah terisi pada ${lain.length} baris tidak ikut berubah.${g.belum ? ' Setelah semua pembayaran dipilih, Anda dapat menggantinya dengan jumlah SP2D.' : ' Jumlah SP2D yang Anda pilih berbeda.'}`, g.belum ? '' : tombol('Gunakan jumlah SP2D', 'sp2dPakaiSemua')) : ''}`;
+  const sr = $('#sp2d-saring'); if (sr) sr.innerHTML = g.perlu ? h`<button type="button" class="chip-btn" data-klik="sp2dBelum" aria-pressed="${SD.belum}">Belum dipilih <b>${g.belum}</b></button>${U.beda.length || SD.beda ? h`<button type="button" class="chip-btn" data-klik="sp2dBeda" aria-pressed="${!!SD.beda}">Perlu diperiksa <b>${U.beda.length}</b></button>` : ''}${pilihBisa && d.length > 1 ? h`<label class="cek"><input type="checkbox" name="sp2dSemua" data-id="semua" data-ubah="sp2dSemua" ${cek.length && cek.length === d.length ? h`checked` : ''}><span>Tandai semua (${d.length})</span></label>` : ''}` : '';
   $('#sp2d-daftar').innerHTML = h`${tabel([
     { t: 'Tanggal', l: 118, f: (b) => (pilihBisa ? h`<label class="cek"><input type="checkbox" name="sp2dCek" data-ubah="sp2dCek" data-id="${b.id}" ${SD.cek.has(b.id) ? h`checked` : ''} aria-label="Tandai pembayaran ${tgl(b.t)} ${rp(b.n)}"><span>${tgl(b.t)}<small>${jenisSp2d(b)}</small></span></label>` : h`${tgl(b.t)}<small>${jenisSp2d(b)}</small>`) },
     { t: 'Keterangan', l: 220, k: 's-ket', f: (b) => h`${b.c.replace(/\s+/g, ' ')}<small class="kode">${b.no ? 'SP2D ' + b.no : b.d}</small>` }, { t: 'Nilai', k: 'num', f: (b) => h`<b>${rp(b.n)}</b>` }, ...(g.perlu ? [{ t: 'Masuk ke', l: 390, k: 's-ke', f: (b) => selTujuan(g, b) }] : [])
@@ -110,16 +182,15 @@ const sp2dB = (id) => sp2dDari(S.M, SD.rek).bayar.find((b) => b.id === id), bagi
 const terapkanSp2d = (f) => { ubahPilihan(S.M, f); gambarSp2d(); };
 const pasangSp2d = (b, ke) => { S.M.pilih = S.M.pilih.filter((x) => x.b !== b.id); if (ke) S.M.pilih.push({ b: b.id, ke, n: b.n }); SD.bagi.delete(b.id); };
 UBAH.sp2dCari = tunda((e) => { if (!SD) return; SD.q = e.value; SD.batas = 60; SD.tetap = ''; gambarSp2d(); }, 150);
-AKSI.sp2dBelum = () => { SD.belum = !SD.belum; SD.tetap = ''; SD.cek.clear(); gambarSp2d(); };
+AKSI.sp2dBelum = () => { SD.belum = !SD.belum; SD.beda = false; SD.tetap = ''; SD.cek.clear(); gambarSp2d(); };
 AKSI.sp2dLagi = () => { SD.batas += 60; gambarSp2d(); };
 UBAH.sp2dCek = (e) => { SD.cek[e.checked ? 'add' : 'delete'](e.dataset.id); gambarSp2d(); };
 UBAH.sp2dSemua = (e) => { saringSp2d(sp2dDari(S.M, SD.rek)).forEach((b) => SD.cek[e.checked ? 'add' : 'delete'](b.id)); gambarSp2d(); };
 UBAH.sp2dKe = (e) => { const b = sp2dB(e.dataset.id); SD.tetap = b.id; SD.cek.delete(b.id); terapkanSp2d(() => pasangSp2d(b, e.value)); };
 UBAH.sp2dKeS = (e) => { SD.ke = e.value; gambarSp2d(); };
 AKSI.sp2dMasuk = () => {
-  const g = sp2dDari(S.M, SD.rek), d = saringSp2d(g).filter((b) => SD.cek.has(b.id)), ke = SD.ke; if (!d.length || !ke) return; const M = S.M, lama = JSON.stringify([M.pilih, M.isian, M.alokasi]), rek = SD.rek; SD.cek.clear(); SD.ke = ''; SD.tetap = '';
-  terapkanSp2d(() => { const ids = new Set(d.map((b) => b.id)); M.pilih = M.pilih.filter((x) => !ids.has(x.b)); d.forEach((b) => { M.pilih.push({ b: b.id, ke, n: b.n }); SD.bagi.delete(b.id); }); });
-  toast(`${d.length} pembayaran dimasukkan.`, 'hijau', ['Urungkan', () => { if (S.M !== M) return; [M.pilih, M.isian, M.alokasi] = JSON.parse(lama); kotor(); hitungM(); if (SD && SD.rek === rek) gambarSp2d(); else gambarTetap(); }]);
+  const g = sp2dDari(S.M, SD.rek), d = saringSp2d(g).filter((b) => SD.cek.has(b.id)), ke = SD.ke; if (!d.length || !ke) return; SD.cek.clear(); SD.ke = ''; SD.tetap = ''; const M = S.M, ids = new Set(d.map((b) => b.id));
+  denganUrung(M, `${d.length} pembayaran dimasukkan.`, () => { M.pilih = M.pilih.filter((x) => !ids.has(x.b)); d.forEach((b) => { M.pilih.push({ b: b.id, ke, n: b.n }); SD.bagi.delete(b.id); }); });
 };
 /* Satu pembayaran untuk beberapa baris: nilainya selalu diketik Operator. */
 AKSI.sp2dBagi = (e) => { const b = sp2dB(e.dataset.id), p = pilihanB(b.id); SD.tetap = b.id; SD.bagi.add(b.id); if (!p.length) S.M.pilih.push({ b: b.id, ke: '', n: null }); S.M.pilih.push({ b: b.id, ke: '', n: null }); gambarSp2d(); const i = $(`#lapis [name=sp2dN][data-id="${CSS.escape(b.id + ':0')}"]`); if (i) i.focus({ preventScroll: true }); };
