@@ -48,7 +48,7 @@ const bandingSub = (b) => [['SPJF', b.sj, Hitung.selisih(b)], ['RAK', Hitung.rak
 const kolomSub = (unit) => [{ t: 'Subkegiatan', l: 235, f: (b) => h`<span class="chip kode">${b.k}</span>${unit && S.unit.length > 1 ? h` <span class="chip mungil">${unitSingkat(b.u)}</span>` : ''}<span class="nama-sub">${b.n}</span><small>Pagu <b>${rp(b.p)}</b></small>${S.draf[b.id] && !S.simpan[b.id] ? h`<span class="lencana kuning">${ik('edit_note')}Draf belum disimpan</span>` : ''}` }, { t: 'Keuangan (isian)', k: 'k-capai', l: 262, f: (b) => { const l = isiSub(b), t = pctSub(b, l.t); return selCapai('uang', pctSub(b, l.i), t, 'Target ' + pr(t), rp(l.i)); } }, { t: 'Pembanding', k: 'num', f: bandingSub }, { t: 'Fisik', k: 'k-capai', l: 150, f: (b) => { const t = pctSub(b, isiSub(b).t); return selCapai('fisik', Hitung.fisik(b), t, 'Target ' + pr(t)); } }];
 
 /** Satu baris kecil di bawah angka isian: persen pembanding dan selisihnya. */
-const bedaKecil = (l, p, s, pendek) => (ada(p) ? h`<small>${l}${pendek ? '' : ' ' + pr(p)}${!ada(s) ? '' : s ? h`${pendek ? '' : ' ·'} <span class="teks-merah">${s > 0 ? 'kurang' : 'lebih'} ${singkat(Math.abs(s))}</span>` : h`${pendek ? '' : ' ·'} <span class="teks-hijau">cocok</span>`}</small>` : '');
+const bedaKecil = (l, p, s, pendek) => (ada(p) && (ada(s) || !pendek) ? h`<small>${l}${pendek ? '' : ' ' + pr(p)}${!ada(s) ? '' : s ? h`${pendek ? '' : ' ·'} <span class="teks-merah">${s > 0 ? 'kurang' : 'lebih'} ${singkat(Math.abs(s))}</span>` : h`${pendek ? '' : ' ·'} <span class="teks-hijau">cocok</span>`}</small>` : '');
 
 /* ---------- Ringkasan Dinas ---------- */
 HAL.ringkasan = {
