@@ -3,7 +3,7 @@
 const S = { token: '', saya: null, konteks: {}, unit: [], sub: [], arsip: [], paket: {}, kontrak: {}, admin: null, versi: '', f: {}, simpan: {} };
 const HAL = {}, AKSI = {}, UBAH = {};                       // halaman, penangan klik, penangan input
 const BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'], BLN = BULAN.map((b) => (b === 'Agustus' ? 'Agu' : b.slice(0, 3)));
-const VERSI_TAMPILAN = '2.1.3';                              // versi berkas di GitHub Pages, tampil di Sistem > Status
+const VERSI_TAMPILAN = '2.1.5';                              // versi berkas di GitHub Pages, tampil di Sistem > Status
 const PERAN = { ADMIN: 'Administrator', SUBADMIN: 'Subadmin Keuangan', OPERATOR: 'Operator', KEPALA: 'Kepala Bidang/UPT', PIMPINAN: 'Pimpinan', TV: 'TV Mode' };
 const $ = (q, a) => (a || document).querySelector(q), $$ = (q, a) => [...(a || document).querySelectorAll(q)];
 
@@ -221,8 +221,8 @@ function salahkan(f, s) { $$('.salah', f).forEach((e) => { e.textContent = ''; }
 
 /* ---------- Kerangka dan navigasi ---------- */
 const MENU = {
-  ADMIN: [['ringkasan', 'Ringkasan Dinas', 'dashboard'], ['pimpinan', 'Dashboard Pimpinan', 'monitoring'], ['subkegiatan', 'RFK per Subkegiatan', 'list_alt'], ['tahun', 'Tahun dan Revisi', 'calendar_month'], ['dpa', 'Kelola DPA', 'folder_open'], ['impor', 'Impor Data', 'upload_file'], ['blud', 'BLUD', 'account_balance_wallet'], ['rekap', 'Rekap', 'summarize'], ['ekspor', 'Ekspor Format Biro', 'download'], ['sistem', 'Sistem', 'settings']],
-  SUBADMIN: [['ringkasan', 'Ringkasan Dinas', 'dashboard'], ['pimpinan', 'Dashboard Pimpinan', 'monitoring'], ['subkegiatan', 'RFK per Subkegiatan', 'list_alt'], ['dpa', 'Status DPA', 'folder_open'], ['impor', 'Impor Data', 'upload_file'], ['blud', 'BLUD', 'account_balance_wallet'], ['rekap', 'Rekap', 'summarize'], ['ekspor', 'Ekspor Format Biro', 'download']],
+  ADMIN: [['ringkasan', 'Ringkasan Dinas', 'dashboard'], ['pimpinan', 'Dashboard Pimpinan', 'monitoring'], ['subkegiatan', 'RFK per Subkegiatan', 'list_alt'], ['tahun', 'Tahun dan Revisi', 'calendar_month'], ['dpa', 'Kelola DPA', 'folder_open'], ['impor', 'Impor Data', 'upload_file'], ['blud', 'BLUD', 'account_balance_wallet'], ['rekap', 'Rekap', 'summarize'], ['ekspor', 'Ekspor', 'download'], ['sistem', 'Sistem', 'settings']],
+  SUBADMIN: [['ringkasan', 'Ringkasan Dinas', 'dashboard'], ['pimpinan', 'Dashboard Pimpinan', 'monitoring'], ['subkegiatan', 'RFK per Subkegiatan', 'list_alt'], ['dpa', 'Status DPA', 'folder_open'], ['impor', 'Impor Data', 'upload_file'], ['blud', 'BLUD', 'account_balance_wallet'], ['rekap', 'Rekap', 'summarize'], ['ekspor', 'Ekspor', 'download']],
   OPERATOR: [['laporan', 'Laporan Pekerjaan', 'list_alt'], ['unit', 'Dashboard Unit', 'dashboard'], ['blud', 'BLUD', 'account_balance_wallet'], ['rekap', 'Rekap', 'description']],
   KEPALA: [['unit', 'Dashboard Unit', 'dashboard'], ['rekap', 'Rekap', 'description']],
   PIMPINAN: [['pimpinan', 'Dashboard Pimpinan', 'monitoring'], ['rekap', 'Rekap', 'description'], ['tv', 'TV Mode', 'tv']], TV: [['tv', 'TV Mode', 'tv']]
