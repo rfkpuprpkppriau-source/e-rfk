@@ -3,7 +3,7 @@
 const S = { token: '', saya: null, konteks: {}, unit: [], sub: [], arsip: [], paket: {}, kontrak: {}, admin: null, versi: '', f: {}, simpan: {} };
 const HAL = {}, AKSI = {}, UBAH = {};                       // halaman, penangan klik, penangan input
 const BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'], BLN = BULAN.map((b) => (b === 'Agustus' ? 'Agu' : b.slice(0, 3)));
-const VERSI_TAMPILAN = '2.1.7';                              // versi berkas di GitHub Pages, tampil di Sistem > Status
+const VERSI_TAMPILAN = '2.1.8';                              // versi berkas di GitHub Pages, tampil di Sistem > Status
 const PERAN = { ADMIN: 'Administrator', SUBADMIN: 'Subadmin Keuangan', OPERATOR: 'Operator', KEPALA: 'Kepala Bidang/UPT', PIMPINAN: 'Pimpinan', TV: 'TV Mode' };
 const $ = (q, a) => (a || document).querySelector(q), $$ = (q, a) => [...(a || document).querySelectorAll(q)];
 
@@ -85,7 +85,7 @@ function segarkan(o = {}) {
   return (sedangMuat = (async () => {
     try {
       const d = await api('data.boot', { versi: o.paksa ? '' : S.versi });
-      if (!d.sama) { const menunggu = S.sub.filter((b) => S.simpan[b.id]); terapkan(d); menunggu.forEach((l) => { const i = S.sub.findIndex((b) => b.id === l.id); if (i >= 0) S.sub[i].lp = l.lp; }); simpanLokal(); if (!o.diam) gambarUlang(); } S.waktu = Date.now(); prasiap(); cekVersi(); return !d.sama;
+      if (!d.sama) { const menunggu = S.sub.filter((b) => S.simpan[b.id]); terapkan(d); menunggu.forEach((l) => { const i = S.sub.findIndex((b) => b.id === l.id); if (i >= 0) S.sub[i].lp = l.lp; }); simpanLokal(); if (!o.diam) gambarUlang(); } S.waktu = Date.now(); segarkanSaran(); prasiap(); cekVersi(); return !d.sama;
     } catch (e) { if (e.kode === 'GANTI_SANDI') tampilGanti(); else if (e.kode !== 'SESI' && !o.latar) toast(e.message, 'galat'); if (o.lempar) throw e; } finally { sedangMuat = null; document.body.classList.remove('menyegarkan'); }
   })());
 }
@@ -97,7 +97,7 @@ async function prasiap() {
 }
 async function ambilPaket(ids) {
   const tanda = {}; ids.forEach((i) => { tanda[i] = tandaPaket(S.sub.find((b) => b.id === i)); });
-  const d = await api('data.paket', { ids }); ids.forEach((i) => { S.paket[i] = Object.assign(d.paket[i], { tanda: tanda[i] }); }); terimaKontrak(d.kontrak); simpanPaket(); return d;
+  const d = await api('data.paket', { ids }); ids.forEach((i) => { S.paket[i] = Object.assign(d.paket[i], { tanda: tanda[i] }); }); terimaKontrak(d.kontrak); simpanPaket(); segarkanSaran(); return d;
 }
 function terimaKontrak(k) { if (!k) return; k.forEach((x) => { S.kontrak[x.id_kontrak] = x; }); }
 const simpanPaket = tunda(() => S.saya && IDB.taruh('paket', { id: S.saya.id, paket: S.paket, kontrak: S.kontrak }), 800);
@@ -249,20 +249,6 @@ AKSI.akun = () => lapis(h`<div class="lapis-isi"><p><b>${S.saya.nama}</b><br>${S
 AKSI.gantiSandi = () => { tutupLapis(); tampilGanti(true); };
 AKSI.keluar = async () => { if (S.M && S.M.kotor && !(await tanya('Keluar sekarang?', h`<p>Perubahan pada formulir belum disimpan dan akan hilang.</p>`, 'Keluar', { bahaya: true }))) return; if (Object.keys(S.simpan).length) return toast('Tunggu sampai penyimpanan selesai.', 'biru'); tutupLapis(); const e = document.createElement('div'); e.className = 'layar-keluar'; e.innerHTML = muatBesar('Keluar dari aplikasi', 'Mengakhiri sesi Anda'); document.body.append(e);
   try { await Promise.all([Promise.race([api('auth.keluar').catch(() => {}), jeda(2500)]), jeda(900)]); await akhiriLokal(''); tampilMasuk('Anda sudah keluar.'); } finally { e.remove(); } };
-function pemberitahuan() {
-  const d = [], k = S.konteks, p = S.saya.peran, tuju = p === 'OPERATOR' ? 'laporan' : p === 'KEPALA' ? 'unit' : p === 'PIMPINAN' ? 'pimpinan' : 'subkegiatan', jml = (f) => S.sub.filter(f).length; let n;
-  if (k.maintenance) d.push(['warning', 'Portal sedang dalam pemeliharaan. Penyimpanan dihentikan sementara.', '']);
-  if (k.bedaBulan) d.push(['warning', `Bulan RAK (${namaBulan(k.bulan)}) berbeda dari bulan SPJF (${tgl(k.posisiSpjf)}).`, '']);
-  if ((n = jml((b) => b.rk))) d.push(['warning', n + ' subkegiatan perlu rekonsiliasi DPA.', tuju, 'rekonsiliasi']);
-  if ((n = jml((b) => b.kc === 'pagu'))) d.push(['lock', n + ' subkegiatan terkunci karena DPA baru belum terbit.', tuju, 'terkunci']);
-  if ((n = jml((b) => Hitung.selisih(b)))) d.push(['error', n + ' subkegiatan memiliki realisasi yang berbeda dari SPJF.', tuju, 'selisih']);
-  if ((n = jml((b) => Hitung.selisihTarget(b, k.bulan)))) d.push(['error', n + ' subkegiatan memiliki target yang berbeda dari RAK.', tuju, 'target_beda']);
-  if ((n = jml(lewatMasa))) d.push(['warning', n + ' subkegiatan memiliki kontrak yang lewat masa pelaksanaan, tetapi fisiknya belum 100%.', p === 'OPERATOR' ? tuju : '', 'masa']);
-  if ((n = jml((b) => !b.lp && !b.kc))) d.push(['edit_note', n + ' subkegiatan belum memiliki laporan.', tuju, 'menunggu']);
-  return d;
-}
-AKSI.lonceng = () => { const d = pemberitahuan(); lapis(h`<div class="lapis-isi">${d.length ? h`<ul class="daftar-pemberitahuan">${d.map((x) => h`<li>${ik(x[0])}<span>${x[1]}</span>${x[2] ? tombol('Lihat', 'lihatPemberitahuan', { id: x[2] + '|' + (x[3] || '') }) : ''}</li>`)}</ul>` : kosong('Tidak ada pemberitahuan.')}</div>`, { judul: 'Pemberitahuan', drawer: true, lebar: 420 }); };
-AKSI.lihatPemberitahuan = (e) => { const [t, f] = e.dataset.id.split('|'); const saring = ['selisih', 'target_beda', 'masa'].includes(f); S.f.laporan = { st: saring ? '' : f, tanda: saring ? f : '' }; S.f.sub = { tanda: f === 'selisih' ? 'tidak_selaras' : ['rekonsiliasi', 'target_beda'].includes(f) ? f : f === 'menunggu' ? 'tanpa_keterangan' : '' }; tutupLapis(); ke(t); };
 let halKini = '';
 function gambar() {
   if (!S.saya) return; const r = rute(), H = HAL[r.h]; S.r = r; document.body.classList.remove('menu-buka');
@@ -271,7 +257,7 @@ function gambar() {
   const baru = halKini !== r.h + '|' + r.id; halKini = r.h + '|' + r.id;
   document.body.classList.toggle('sempit', !!H.sempit); document.body.classList.toggle('kaki', r.h === 'isi'); /* daftar dan formulir tetap satu layar penuh */ if (baru && (S.penuh || S.panel)) { const p = r.h !== 'isi' && ['laporan', 'unit', 'subkegiatan'].includes(r.h) ? r.h : ''; S.penuh = r.h === 'isi'; S.panel = p; if (!S.penuh && !p) layarPenuh(false); } document.body.classList.toggle('perbesar', !!S.penuh && r.h === 'isi'); document.body.classList.toggle('panel-penuh', !!S.panel); $('#judul').textContent = H.judul(r); document.title = H.judul(r) + ' · E-RFK';
   $$('[data-menu]').forEach((a) => { const x = a.dataset.menu === (H.menu ? H.menu(r) : r.h); a.classList.toggle('aktif', x); x ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); });
-  $('#strip').innerHTML = H.tanpaStrip ? '' : konteksStrip(); $('.segar').hidden = !!H.tanpaStrip; $('#lonceng').classList.toggle('ada', pemberitahuan().length > 0);
+  $('#strip').innerHTML = H.tanpaStrip ? '' : konteksStrip(); $('.segar').hidden = !!H.tanpaStrip; segarkanSaran();
   if (baru) tutupLapis(); isiHalaman(H.isi(r)); if (baru) { window.scrollTo(0, 0); const m = $('#isi'); m.classList.remove('muncul'); void m.offsetWidth; m.classList.add('muncul'); } if (H.siap) H.siap(r);
 }
 /** Ganti isi tanpa kehilangan fokus, posisi kursor, atau posisi gulir tabel. */
