@@ -3,7 +3,7 @@
 const S = { token: '', saya: null, konteks: {}, unit: [], sub: [], arsip: [], paket: {}, kontrak: {}, admin: null, versi: '', f: {}, simpan: {} };
 const HAL = {}, AKSI = {}, UBAH = {};                       // halaman, penangan klik, penangan input
 const BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'], BLN = BULAN.map((b) => (b === 'Agustus' ? 'Agu' : b.slice(0, 3)));
-const VERSI_TAMPILAN = '2.1.0';                              // versi berkas di GitHub Pages, tampil di Sistem > Status
+const VERSI_TAMPILAN = '2.1.2';                              // versi berkas di GitHub Pages, tampil di Sistem > Status
 const PERAN = { ADMIN: 'Administrator', SUBADMIN: 'Subadmin Keuangan', OPERATOR: 'Operator', KEPALA: 'Kepala Bidang/UPT', PIMPINAN: 'Pimpinan', TV: 'TV Mode' };
 const $ = (q, a) => (a || document).querySelector(q), $$ = (q, a) => [...(a || document).querySelectorAll(q)];
 
@@ -93,7 +93,7 @@ function segarkan(o = {}) {
 let sedangSiap = false;
 async function prasiap() {
   if (sedangSiap || !S.saya || !['OPERATOR', 'KEPALA'].includes(S.saya.peran)) return; sedangSiap = true;
-  try { for (;;) { const ids = S.sub.filter((b) => (S.paket[b.id] || {}).tanda !== tandaPaket(b) && !S.simpan[b.id]).slice(0, 20).map((b) => b.id); if (!ids.length || !S.saya) break; await ambilPaket(ids); await jeda(150); } } catch (e) { /* dicoba lagi saat dibuka */ } finally { sedangSiap = false; }
+  try { for (;;) { const ids = S.sub.filter((b) => (S.paket[b.id] || {}).tanda !== tandaPaket(b) && !S.simpan[b.id]).slice(0, 20).map((b) => b.id); if (!ids.length || !S.saya) { if (S.saya && S.r && S.r.h === 'laporan' && !$('.banner [data-klik=bagiBuka]') && kartuBagi()) gambarUlang(); break; } await ambilPaket(ids); await jeda(150); } } catch (e) { /* dicoba lagi saat dibuka */ } finally { sedangSiap = false; }
 }
 async function ambilPaket(ids) {
   const tanda = {}; ids.forEach((i) => { tanda[i] = tandaPaket(S.sub.find((b) => b.id === i)); });
@@ -105,9 +105,14 @@ async function adminMuat(paksa) { if (S.admin && !paksa) { if (Date.now() - S.ad
 async function adminAmbil() { S.admin = await api('admin.paket'); S.adminWaktu = Date.now(); return S.admin; }
 
 /* ---------- Angka turunan ---------- */
+/**
+ * Semua dashboard berpusat pada isian Operator: iPct/itPct/sisaI = realisasi, target, dan sisa pagu menurut isian.
+ * sPct (SPJF) dan rPct (RAK) hanya pembanding. Laporan yang belum diisi dihitung nol, sama seperti fisik.
+ */
+const isianAgg = (a) => { const P = (n, ok) => (ok && a.p ? n / a.p * 100 : null), ok = a.lapor > 0; return Object.assign(a, { iPct: P(a.i, ok), itPct: P(a.t, ok), ibPct: P(a.i + a.bl, ok), sisaI: a.p - a.i, sPct: P(a.sj, a.adaSj), rPct: P(a.rk, a.adaRak) }); };
 const bulanHidup = () => (S.konteks.posisiSpjf ? +S.konteks.posisiSpjf.slice(5, 7) : S.konteks.bulan || 0);
-function aggUnit(id) { return S.agg ? (S.agg[id] ? Hitung.turunan({ ...S.agg[id] }) : null) : ((b) => (b.length ? Hitung.agregat(b, S.konteks.bulan) : null))(S.sub.filter((x) => x.u === id)); }
-function ringkasUnit() { const u = S.unit.map((x) => ({ u: x, a: aggUnit(x.id) })).filter((x) => x.a); return { unit: u, total: Hitung.gabung(u.map((x) => x.a)) }; }
+function aggUnit(id) { const a = S.agg ? (S.agg[id] ? Hitung.turunan({ ...S.agg[id] }) : null) : ((b) => (b.length ? Hitung.agregat(b, S.konteks.bulan) : null))(S.sub.filter((x) => x.u === id)); return a && isianAgg(a); }
+function ringkasUnit() { const u = S.unit.map((x) => ({ u: x, a: aggUnit(x.id) })).filter((x) => x.a); return { unit: u, total: isianAgg(Hitung.gabung(u.map((x) => x.a))) }; }
 /** Arsip terbaik tiap bulan: resmi mengalahkan migrasi, yang terbaru mengalahkan yang lama. */
 function arsipBulan(m) { return S.arsip.filter((a) => a.bulan === m).sort((a, b) => (a.sumber === 'resmi') - (b.sumber === 'resmi') || a.w.localeCompare(b.w)).pop() || null; }
 function aggArsip(a, idUnit) { const d = Object.keys(a.u).filter((k) => !idUnit || k === idUnit).map((k) => a.u[k]); return d.length ? Hitung.gabung(d) : null; }
@@ -116,7 +121,7 @@ function tren(idUnit) {
   for (let m = 1; m <= 12; m++) {
     const a = m < kini ? arsipBulan(m) : null, x = m === kini ? live : a ? aggArsip(a, idUnit) : null; let rak = null;
     if (live && live.adaRak && live.p) { const s = S.rakBulan ? Object.keys(S.rakBulan).filter((k) => !idUnit || k === idUnit).reduce((q, k) => q + S.rakBulan[k][m - 1], 0) : sub.reduce((q, b) => q + (b.rb ? Hitung.sen(b.rb[m - 1]) : 0), 0); rak = s / live.p * 100; }
-    o.tk.push(rak); o.rk.push(x ? x.kPct : null); o.rf.push(x ? x.fPct : null);
+    o.tk.push(rak); o.rk.push(!x ? null : a && a.sumber !== 'resmi' ? x.kPct : isianAgg(x).iPct); o.rf.push(x ? x.fPct : null);
   }
   return o;
 }
