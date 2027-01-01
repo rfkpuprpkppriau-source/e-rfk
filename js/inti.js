@@ -3,7 +3,7 @@
 const S = { token: '', saya: null, konteks: {}, unit: [], sub: [], arsip: [], paket: {}, kontrak: {}, admin: null, versi: '', f: {}, simpan: {} };
 const HAL = {}, AKSI = {}, UBAH = {};                       // halaman, penangan klik, penangan input
 const BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'], BLN = BULAN.map((b) => (b === 'Agustus' ? 'Agu' : b.slice(0, 3)));
-const VERSI_TAMPILAN = '2.2.2';                              // versi berkas di GitHub Pages, tampil di Sistem > Status
+const VERSI_TAMPILAN = '2.2.3';                              // versi berkas di GitHub Pages, tampil di Sistem > Status
 const PERAN = { ADMIN: 'Administrator', SUBADMIN: 'Subadmin Keuangan', OPERATOR: 'Operator', KEPALA: 'Kepala Bidang/UPT', PIMPINAN: 'Pimpinan', TV: 'TV Mode' };
 const $ = (q, a) => (a || document).querySelector(q), $$ = (q, a) => [...(a || document).querySelectorAll(q)];
 
@@ -22,7 +22,6 @@ const rps = (s) => (!ada(s) ? KOSONG : rp(s / 100));       // dari sen
 const pr = (n) => (!ada(n) ? KOSONG : nf2.format(n) + '%');
 const dv = (n) => (!ada(n) ? KOSONG : (n > 0 ? '+' : '') + nf2.format(Math.round(n * 100) / 100 || 0));
 const n2 = (n) => (!ada(n) ? '' : nf2.format(n));
-const singkat = (s) => { const n = s / 100, a = Math.abs(n); return 'Rp\u00a0' + (a >= 1e12 ? nf2.format(n / 1e12) + ' T' : a >= 1e9 ? nf2.format(n / 1e9).replace(/,00$/, '') + ' M' : a >= 1e6 ? nf2.format(n / 1e6).replace(/,00$/, '') + ' jt' : nf0.format(n)); };
 const tgl = (t) => (t ? `${+t.slice(8, 10)} ${BLN[+t.slice(5, 7) - 1]} ${t.slice(0, 4)}` : KOSONG), tglJam = (t) => (t ? tgl(t) + ' ' + t.slice(11, 16) : KOSONG);
 const namaBulan = (n) => (n ? BULAN[n - 1] : 'Belum ada (Rp 0,00)');
 /** Baca angka gaya Indonesia: "1.250.000,50", "1250000", atau "37,5". Kosong = null, tidak valid = NaN. */

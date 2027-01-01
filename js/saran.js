@@ -106,7 +106,7 @@ function pemberitahuan() {
   else if (k.bedaBulan) d.push({ g: 3, i: 'calendar_month', t: `Bulan RAK (${namaBulan(k.bulan)}) berbeda dari bulan SPJF (${tgl(k.posisiSpjf)})`, s: O ? 'Selisih target dan realisasi bisa berubah setelah Administrator mengimpor data terbaru.' : '' });
   if (k.tahun) Object.entries(SARAN_PERAN[p] || {}).forEach(([u, g]) => {
     if (['masa', 'dekat', 'bayar', 'sp2d'].includes(u) && !kon) return; if (u === 'blud' && O && !S.unit.some((x) => x.b)) return;
-    const x = S.sub.filter(UJI_SARAN[u]); if (!x.length) return; const K = KATA_SARAN[u], beda = u === 'kurang' || u === 'lebih' ? 'Selisih ' + singkat(Math.abs(x.reduce((a, b) => a + Hitung.selisih(b), 0))) : '';
+    const x = S.sub.filter(UJI_SARAN[u]); if (!x.length) return; const K = KATA_SARAN[u], beda = u === 'kurang' || u === 'lebih' ? 'Selisih ' + rps(Math.abs(x.reduce((a, b) => a + Hitung.selisih(b), 0))) : '';
     d.push({ g, u, n: x.length, i: IKON_SARAN[u] || (g === 1 ? 'error' : 'warning'), t: `${x.length} subkegiatan ${K[0]}`, s: O ? K[1] : A ? K[2] : '', r: [beda, sebaran(x)].filter(Boolean).join('. '), ke: 'uji:' + u, tb: O && g < 3 && x.length === 1 && u !== 'blud' ? 'Kerjakan' : 'Lihat' });
   });
   if (O && tahunLewat() && S.sub.some((b) => !b.kc)) d.push({ g: 3, i: 'inventory_2', t: `Tahun anggaran ${k.tahun} sudah berakhir`, s: 'Lengkapi pembayaran, fisik, dan keterangan sampai 31 Desember sebelum Administrator menyimpan arsip akhir tahun.' });
