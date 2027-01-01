@@ -32,24 +32,26 @@ const hasilBaris = (w, i, l, v, p) => h`<div class="hasil ${w}"><dt>${ik(i)}<spa
 /** Kartu kecil: [judul, nilai, keterangan, warna, ikon]. */
 const kartuStat = (x) => h`<div class="kartu d-stat ${x[3]}"><i>${ik(x[4])}</i><div><p>${x[0]}</p><strong>${x[1]}</strong>${x[2] ? h`<small>${x[2]}</small>` : ''}</div></div>`;
 const kotakAngka = (l, v, s, k) => h`<div class="kotak-angka ${k || ''}"><p>${l}</p><strong>${v}</strong>${s ? h`<small>${s}</small>` : ''}</div>`;
-/** Baris selisih. `d` = isian dikurangi pembanding, `p` = selisih persennya, `aman`: lebih tinggi bukan masalah (fisik). */
-const hasilBeda = (d, teks, p, ke, aman) => (!ada(d) ? hasilBaris('netral', 'hourglass_empty', 'Selisih belum ada', KOSONG) : Math.abs(d) < .005 ? hasilBaris('hijau', 'check_circle', 'Tidak ada selisih', teks(0), ada(p) ? persenDari(0) : undefined) : hasilBaris(d < 0 ? 'kuning' : aman ? 'hijau' : 'merah', d < 0 ? 'arrow_downward' : 'arrow_upward', `Selisih ${d < 0 ? 'kurang' : 'lebih'}${ke || ''}`, teks(Math.abs(d)), ada(p) ? persenDari(Math.abs(p)) : undefined));
+/** Baris selisih. `d` = isian dikurangi pembanding, `p` = selisih persennya. Uang dalam sen. */
+const hasilBeda = (d, teks, p) => (!ada(d) ? hasilBaris('netral', 'hourglass_empty', 'Selisih belum ada', KOSONG) : Math.abs(d) < .005 ? hasilBaris('hijau', 'check_circle', 'Tidak ada selisih', teks(0), ada(p) ? persenDari(0) : undefined) : hasilBaris(d < 0 ? 'kuning' : 'merah', d < 0 ? 'arrow_downward' : 'arrow_upward', `Selisih ${d < 0 ? 'kurang' : 'lebih'}`, teks(Math.abs(d)), ada(p) ? persenDari(Math.abs(p)) : undefined));
 const sampaiBulan = () => (S.konteks.bulan ? 's.d. ' + BULAN[S.konteks.bulan - 1] : 'awal tahun'), persenDari = (n) => nf2.format(n) + '%', ringkasBeda = (d, teks) => (!ada(d) ? KOSONG : Math.abs(d) < .005 ? 'Sama' : `${d < 0 ? 'Kurang' : 'Lebih'} ${teks(Math.abs(d))}`);
 /* Selisih dihitung dari angka yang TAMPIL (sudah dibulatkan), supaya pembaca yang mengurangkannya sendiri mendapat hasil yang sama. */
-const bulatTampil = (n) => +new Intl.NumberFormat('en-US', { maximumFractionDigits: 2, useGrouping: false }).format(n), satuanRp = (s) => { const a = Math.abs(s) / 100; return a >= 1e12 ? 1e14 : a >= 1e9 ? 1e11 : a >= 1e6 ? 1e8 : 1; };
+const bulatTampil = (n) => +new Intl.NumberFormat('en-US', { maximumFractionDigits: 2, useGrouping: false }).format(n);
 const lawan = (x, y) => (ada(x) && ada(y) ? bulatTampil(bulatTampil(x) - bulatTampil(y)) : null);
-/** Dua nilai uang (sen) dan selisihnya x - y. Selisih yang terlalu kecil untuk bentuk ringkas ditulis dalam rupiah penuh, ketiganya. */
-const pasangRp = (x, y) => { const d = x - y, u = satuanRp(Math.max(Math.abs(x), Math.abs(y))), penuh = d !== 0 && u > 1 && Math.abs(d) < u / 10, b = (s) => Math.round(bulatTampil(s / satuanRp(s)) * satuanRp(s)); return { f: penuh ? rps : singkat, d: penuh ? d : b(x) - b(y) }; };
-const kartuPagu = (a, sub) => { const { f, d } = pasangRp(a.p, a.i), pakai = ada(a.iPct) ? bulatTampil(a.iPct) : null, x = a.n - a.lapor; return kartuUtama('d-pagu', 'account_balance', 'Pagu', sub,
-  [[['Pagu setahun', f(a.p), persenDari(100)], ['Realisasi keuangan', f(a.i), pr(pakai)]], hasilBaris(d < 0 ? 'merah' : 'biru', 'account_balance_wallet', d < 0 ? 'Melebihi pagu' : 'Sisa pagu', f(Math.abs(d)), pr(a.p ? Math.abs(bulatTampil(100 - (pakai || 0))) : null))],
+/** Keuangan pembanding fisik: realisasi isian Operator, ditambah BLUD di luar SPJF bila ada (ketentuan "Fisik di bawah keuangan"). */
+const keuFisik = (a) => (a.bl ? a.ibPct : a.iPct), labelKeuFisik = (a) => (a.bl ? 'Realisasi keuangan + BLUD' : 'Realisasi keuangan');
+/** Status fisik terhadap keuangan. Batasnya sama dengan penanda per subkegiatan: di bawah keuangan bila lebih dari 0,01. */
+const statusFisik = (a) => { const k = keuFisik(a), d = lawan(a.fPct, k); return !ada(d) ? ['netral', 'hourglass_empty', 'Belum bisa dibandingkan', KOSONG] : !a.fPct && k > 0 ? ['kuning', 'warning', 'Fisik kosong, keuangan ada', persenDari(-d)] : d < -.01 ? ['kuning', 'warning', 'Di bawah keuangan', persenDari(-d)] : d > .01 ? ['hijau', 'check_circle', 'Selaras, di atas keuangan', persenDari(d)] : ['hijau', 'check_circle', 'Selaras dengan keuangan', persenDari(Math.abs(d))]; };
+const kartuPagu = (a, sub) => { const d = a.p - a.i, pakai = ada(a.iPct) ? bulatTampil(a.iPct) : null, x = a.n - a.lapor; return kartuUtama('d-pagu', 'account_balance', 'Pagu', sub,
+  [[['Pagu', rps(a.p), persenDari(100)], ['Realisasi keuangan', rps(a.i), pr(pakai)]], hasilBaris(d < 0 ? 'merah' : 'biru', 'account_balance_wallet', d < 0 ? 'Melebihi pagu' : 'Sisa pagu', rps(Math.abs(d)), pr(a.p ? Math.abs(bulatTampil(100 - (pakai || 0))) : null))],
   [[['Subkegiatan sudah diisi', `${a.lapor} dari ${a.n}`], ['Fisik sudah 100%', `${a.selesai || 0} subkegiatan`]], x ? hasilBaris('kuning', 'edit_note', 'Belum diisi, dihitung 0', `${x} subkegiatan`) : hasilBaris('hijau', 'check_circle', 'Semua sudah diisi', '')]); };
-/* Target fisik seharusnya = RAK dibagi pagu, sama dengan dasar "Deviasi fisik" pada Rekap. Realisasi fisik dibandingkan dengan target fisik isian Operator. */
+/* Target fisik seharusnya = RAK dibagi pagu, sama dengan dasar "Deviasi fisik" pada Rekap. Realisasi fisik dibandingkan dengan realisasi keuangan. */
 const kartuFisik = (a) => kartuUtama('d-capai fisik', 'trending_up', 'Fisik', `Pekerjaan, ${sampaiBulan()}`,
   [[['Target fisik', pr(a.itPct)], ['Target fisik seharusnya (RAK)', pr(a.rPct)]], hasilBeda(lawan(a.itPct, a.rPct), persenDari)],
-  [[['Realisasi fisik', ada(a.fPct) ? pr(a.fPct) : 'Belum diisi']], hasilBeda(lawan(a.fPct, a.itPct), persenDari, null, ' dari target', 1)]);
-const kartuUang = (a) => { const r = pasangRp(a.i, a.adaSj ? a.sj : a.i), g = pasangRp(a.t, a.adaRak ? a.rk : a.t), isi = (v) => (a.lapor ? v : 'Belum diisi'); return kartuUtama('d-capai uang', 'payments', 'Keuangan', `Uang, ${sampaiBulan()}`,
-  [[['Target keuangan', isi(g.f(a.t)), pr(a.itPct)], ['Target menurut RAK', a.adaRak ? g.f(a.rk) : 'Belum diimpor', pr(a.rPct)]], hasilBeda(a.adaRak && ada(a.selisihT) ? g.d : null, g.f, lawan(a.itPct, a.rPct))],
-  [[['Realisasi keuangan', isi(r.f(a.i)), pr(a.iPct)], ['Realisasi menurut SPJF', a.adaSj ? r.f(a.sj) : 'Belum diimpor', pr(a.sPct)]], hasilBeda(a.adaSj && ada(a.selisih) ? r.d : null, r.f, lawan(a.iPct, a.sPct))]); };
+  [[['Realisasi fisik', ada(a.fPct) ? pr(a.fPct) : 'Belum diisi'], [labelKeuFisik(a), pr(keuFisik(a))]], hasilBaris(...statusFisik(a))]);
+const kartuUang = (a) => { const isi = (v) => (a.lapor ? v : 'Belum diisi'); return kartuUtama('d-capai uang', 'payments', 'Keuangan', `Uang, ${sampaiBulan()}`,
+  [[['Target keuangan', isi(rps(a.t)), pr(a.itPct)], ['Menurut RAK', a.adaRak ? rps(a.rk) : 'Belum diimpor', pr(a.rPct)]], hasilBeda(a.adaRak && ada(a.selisihT) ? -a.selisihT : null, rps, lawan(a.itPct, a.rPct))],
+  [[['Realisasi keuangan', isi(rps(a.i)), pr(a.iPct)], ['Menurut SPJF', a.adaSj ? rps(a.sj) : 'Belum diimpor', pr(a.sPct)]], hasilBeda(a.adaSj && ada(a.selisih) ? -a.selisih : null, rps, lawan(a.iPct, a.sPct))]); };
 const tigaKartu = (a, sub) => h`<div class="d-tiga">${kartuPagu(a, sub)}${kartuFisik(a)}${kartuUang(a)}</div>`;
 const akhirInput = (id) => S.sub.reduce((m, b) => ((!id || b.u === id) && b.lp && b.lp.w > m ? b.lp.w : m), '');
 /** Sel capaian pada tabel: persen, bilah, lalu rupiah atau target. */
@@ -124,7 +126,7 @@ HAL.pimpinan = {
     return h`<section class="kartu d-kepala"><span>${ik('account_balance')}</span><div><h2>Dashboard Realisasi Fisik dan Keuangan</h2><p>${NAMA_DINAS}</p></div>${JEMBATAN}</section>
     <div class="d-periode konteks"><p>Periode <b>${k.revisi.label} ${k.tahun}</b></p><p>Posisi SPJF <b>${k.posisiSpjf ? tgl(k.posisiSpjf) : 'Belum diimpor'}</b></p><p>Bulan RAK <b>${k.bulan ? BULAN[k.bulan - 1] : KOSONG}</b></p><span class="regang"></span>${tombol('Muat ulang', 'muatUlang', { i: 'refresh' })}${tombolRfk()}${tombol('TV Mode', 'ke', { id: 'tv', i: 'tv', k: 'utama' })}</div>
     ${peringatanBulan()}<div class="d-lima">${kartu5('biru', 'account_balance', 'Total Pagu', h`<strong class="besar">${jumlahRp(t.p)}</strong>`, 'Pagu periode anggaran aktif')}
-    ${kartu5('langit', 'trending_up', 'Realisasi Fisik', h`<strong class="persen">${pr(t.fPct)}</strong><span>${t.lapor} dari ${t.n} laporan terisi</span>`, h`<p>Target isian <b>${pr(t.itPct)}</b></p>${bilah('fisik', t.fPct, t.itPct, 'Fisik')}<p class="b-lima"><span>Terhadap keuangan</span><span><b>${ringkasBeda(lawan(t.fPct, t.iPct), persenDari)}</b></span></p>`)}
+    ${kartu5('langit', 'trending_up', 'Realisasi Fisik', h`<strong class="persen">${pr(t.fPct)}</strong><span>${t.lapor} dari ${t.n} laporan terisi</span>`, h`<p>Target isian <b>${pr(t.itPct)}</b></p>${bilah('fisik', t.fPct, t.itPct, 'Fisik')}<p class="b-lima"><span>${t.bl ? 'Thd. keuangan + BLUD' : 'Terhadap keuangan'}</span><span><b>${ringkasBeda(lawan(t.fPct, keuFisik(t)), persenDari)}</b></span></p>`)}
     ${kartu5('jingga', 'payments', 'Realisasi Keuangan', h`<strong class="persen">${pr(t.iPct)}</strong>${jumlahRp(t.i)}`, h`<p>Target isian <b>${pr(t.itPct)}</b></p>${bilah('uang', t.iPct, t.itPct, 'Keuangan')}${banding5(t)}`)}
     ${kartu5('biru', 'inventory_2', 'Sisa Pagu', h`<strong class="besar">${jumlahRp(t.sisaI)}</strong>`, h`<b>${pr(t.p ? t.sisaI / t.p * 100 : null)}</b> dari total pagu`)}
     ${kartu5('hijau', 'add_card', 'Keuangan Termasuk BLUD', h`<strong class="persen">${pr(t.ibPct)}</strong>${jumlahRp(t.i + t.bl)}`, h`BLUD di luar SPJF <b>${singkat(t.bl)}</b>`)}</div>
