@@ -16,15 +16,15 @@ const tugasLanjut = (id) => { const d = daftarTugas().filter((b) => b.id !== id)
 function kartuTugas() {
   if (S.saya.peran !== 'OPERATOR' || !S.sub.some((b) => !b.kc)) return ''; const d = daftarTugas(), f = S.f.laporan, jml = {}; d.forEach((b) => tugas(b).forEach((t) => { jml[t] = (jml[t] || 0) + 1; }));
   if (!d.length) return h`<div class="d-tugas beres">${ik('check_circle')}<div><b>Semua laporan sudah sesuai</b><small>Tidak ada subkegiatan yang perlu dikerjakan. Realisasi sama dengan SPJF dan target sama dengan RAK.</small></div></div>`;
-  return h`<div class="d-tugas">${ik('edit_note')}<div><b>${d.length} subkegiatan perlu dikerjakan</b><p>${Object.keys(TUGAS).filter((t) => jml[t]).map((t) => h`<button type="button" class="chip-btn" data-klik="tugasSaring" data-id="${t}" aria-pressed="${f.tugas === t}">${TUGAS[t]} <b>${jml[t]}</b></button>`)}</p></div>${tombol('Mulai kerjakan', 'tugasMulai', { i: 'arrow_forward', k: 'kuning' })}</div>`;
+  return h`<div class="d-tugas">${ik('edit_note')}<div><b>${d.length} subkegiatan perlu dikerjakan</b><p>${Object.keys(TUGAS).filter((t) => jml[t]).map((t) => h`<button type="button" class="chip-btn" data-klik="tugasSaring" data-id="${t}" aria-pressed="${f.tugas === t}">${TUGAS[t]} <b>${jml[t]}</b></button>`)}</p></div>${!S.konteks.maintenance && d.filter((b) => !b.rk).length > 1 ? tombol('Isi cepat semua', 'semuaBuka', { i: 'bolt', judul: 'Isi belanja rutin seluruh subkegiatan sekaligus, periksa hasilnya, lalu simpan' }) : ''}${tombol('Mulai kerjakan', 'tugasMulai', { i: 'arrow_forward', k: 'kuning' })}</div>`;
 }
 AKSI.tugasSaring = (e) => { const f = S.f.laporan; f.tugas = f.tugas === e.dataset.id ? '' : e.dataset.id; f.hal = 1; gambar(); };
-AKSI.tugasMulai = () => { const f = S.f.laporan.tugas, d = daftarTugas().filter((b) => !f || tugas(b).includes(f)); if (d.length) ke('isi/' + d[0].id); };
+AKSI.tugasMulai = () => { tutupLapis(); const f = S.f.laporan.tugas, d = daftarTugas().filter((b) => !f || tugas(b).includes(f)); if (d.length) ke('isi/' + d[0].id); };
 AKSI.berikutnya = () => { const M = S.M, id = M.b.id; if (M.kotor && !AKSI.simpanRfk()) return; const b = tugasLanjut(id).b; if (b) ke('isi/' + b.id); else ke('laporan'); };
 
 /* ---------- Daftar subkegiatan ---------- */
 const PER_L = 20;
-function saringLap() { const f = S.f.laporan = S.f.laporan || {}; return S.sub.filter((b) => (!f.unit || b.u === f.unit) && cocokCari(b, f.q) && (!f.tugas || tugas(b).includes(f.tugas)) && (!f.st || Hitung.status(b) === f.st) && (!f.tanda || (f.tanda === 'selisih' ? !!Hitung.selisih(b) : f.tanda === 'dev5' ? devSub(b) !== null && Math.abs(devSub(b)) > 5 : Hitung.penanda(b, S.konteks.bulan).includes(f.tanda)))); }
+function saringLap() { const f = S.f.laporan = S.f.laporan || {}; return S.sub.filter((b) => (!f.unit || b.u === f.unit) && cocokCari(b, f.q) && (!f.tugas || tugas(b).includes(f.tugas)) && (!f.st || Hitung.status(b) === f.st) && (!f.tanda || (f.tanda === 'selisih' ? !!Hitung.selisih(b) : f.tanda === 'masa' ? lewatMasa(b) : f.tanda === 'dev5' ? devSub(b) !== null && Math.abs(devSub(b)) > 5 : Hitung.penanda(b, S.konteks.bulan).includes(f.tanda)))); }
 const devSub = (b) => { const f = Hitung.fisik(b), t = Hitung.rak(b, S.konteks.bulan); return f === null || t === null || !b.p ? null : f - t / b.p * 100; };
 HAL.laporan = {
   judul: () => 'Daftar Subkegiatan',
@@ -33,12 +33,16 @@ HAL.laporan = {
     return h`${S.konteks.maintenance ? banner('kuning', 'build', 'Portal sedang dalam pemeliharaan. Penyimpanan dihentikan sementara.') : ''}${peringatanBulan()}${S.unit.length > 1 ? h`<div class="segmen" role="group" aria-label="Unit"><button type="button" data-klik="lapUnit" data-id="" aria-pressed="${!f.unit}">Semua unit saya</button>${S.unit.map((u) => h`<button type="button" data-klik="lapUnit" data-id="${u.id}" aria-pressed="${f.unit === u.id}">${u.s}</button>`)}</div>` : ''}
     <div class="d-tiga">${kartuPagu(a, S.unit.length === 1 ? S.unit[0].n : f.unit ? unitNama(f.unit) : 'Semua unit saya')}${kartuFisik(a)}${kartuInput(a)}</div>
     ${kartuTugas()}
-    ${panelPenuh('laporan', 'Daftar Subkegiatan', h`<span class="chip">${d.length} subkegiatan</span>`, '', h`<div class="saring dalam"><label class="cari">${ik('search')}<input name="q" value="${f.q || ''}" data-ubah="lapCari" placeholder="Cari kode atau nama subkegiatan" aria-label="Cari subkegiatan"></label>${pilihan('saring', [['', 'Tampilkan semua'], ...Object.keys(STATUS).map((k) => ['st:' + k, STATUS[k][0]]), ['tanda:selisih', 'Realisasi belum sesuai SPJF'], ['tanda:target_beda', 'Target belum sesuai RAK'], ['tanda:dev5', 'Deviasi fisik > 5'], ['tanda:fisik_bawah', 'Fisik di bawah keuangan'], ['tanda:tanpa_keterangan', 'Keterangan belum diisi']], f.st ? 'st:' + f.st : f.tanda ? 'tanda:' + f.tanda : '', { ubah: 'lapSaring', label: 'Saring subkegiatan' })}<span class="regang"></span>${tombol('Isi dari Excel', 'manualBuka', { i: 'upload_file', mati: !!S.konteks.maintenance })}${tombol('Unduh RFK', 'rfkDetail', { i: 'download' })}</div>
+    ${panelPenuh('laporan', 'Daftar Subkegiatan', h`<span class="chip">${d.length} subkegiatan</span>`, '', h`<div class="saring dalam"><label class="cari">${ik('search')}<input name="q" value="${f.q || ''}" data-ubah="lapCari" placeholder="Cari kode atau nama subkegiatan" aria-label="Cari subkegiatan"></label>${pilihan('saring', [['', 'Tampilkan semua'], ...Object.keys(STATUS).map((k) => ['st:' + k, STATUS[k][0]]), ['tanda:selisih', 'Realisasi belum sesuai SPJF'], ['tanda:target_beda', 'Target belum sesuai RAK'], ['tanda:dev5', 'Deviasi fisik > 5'], ['tanda:masa', 'Kontrak lewat masa pelaksanaan'], ['tanda:fisik_bawah', 'Fisik di bawah keuangan'], ['tanda:tanpa_keterangan', 'Keterangan belum diisi']], f.st ? 'st:' + f.st : f.tanda ? 'tanda:' + f.tanda : '', { ubah: 'lapSaring', label: 'Saring subkegiatan' })}<span class="regang"></span>${tombol('Isi dari Excel', 'manualBuka', { i: 'upload_file', mati: !!S.konteks.maintenance })}${tombol('Unduh RFK', 'rfkDetail', { i: 'download' })}</div>
     ${tabel([...kolomSub(true), { t: 'Status', f: stLencana }, { t: 'Aksi', k: 'tengah', f: (b) => { const isi = S.saya.peran === 'OPERATOR' && !b.kc, draf = S.draf[b.id] && !S.simpan[b.id]; return tombol(!isi ? 'Lihat' : draf ? 'Lanjutkan' : b.lp ? 'Ubah' : 'Isi', 'ke', { id: 'isi/' + b.id, i: isi ? 'edit' : 'visibility', k: isi && (draf || !b.lp) ? 'utama' : 'halus' }); } }], d.slice((hal - 1) * PER_L, hal * PER_L), { klik: 'bukaIsi', kartu: 1, nama: 'Daftar subkegiatan', kosong: kosong('Tidak ada subkegiatan yang cocok dengan saringan.') })}${halaman(d.length, hal, PER_L, 'lapHal')}`)}`;
   }
 };
 AKSI.bukaIsi = (e) => ke('isi/' + e.dataset.id); AKSI.lapUnit = (e) => { S.f.laporan.unit = e.dataset.id; S.f.laporan.hal = 1; gambar(); }; AKSI.lapHal = (e) => { S.f.laporan.hal = +e.dataset.id; gambar(); window.scrollTo(0, 0); };
 UBAH.lapCari = tunda((e) => { S.f.laporan.q = e.value; S.f.laporan.hal = 1; gambar(); }, 120); UBAH.lapSaring = (e) => { const [k, v] = e.value.split(':'); Object.assign(S.f.laporan, { st: '', tanda: '', hal: 1 }, k ? { [k]: v } : {}); gambar(); };
+
+/** Kontrak yang dihitung, tanggal selesainya sudah lewat, dan fisiknya belum 100%. */
+const kontrakLewat = (a, K) => { const k = K[a.id_kontrak]; return !!k && a.ikut && Hitung.kontrakDihitung(k) && !!k.selesai && k.selesai < S.konteks.tanggal && Number(a.fisik || 0) < 100; };
+const lewatMasa = (b) => !b.kc && !b.rk && ((S.paket[b.id] || {}).alokasi || []).some((a) => kontrakLewat(a, S.kontrak));
 
 /* ---------- Draf lokal ---------- */
 S.draf = {};
@@ -56,7 +60,7 @@ function buatM(b, p) {
 }
 const kontrakM = () => ({ ...S.kontrak, ...S.M.kontrakUbah });
 const hitungM = () => (S.M.h = Hitung.laporan({ rincian: S.M.p.rincian, isian: S.M.isian, alokasi: S.M.alokasi, kontrak: kontrakM(), rakRek: S.M.p.rakRek, rakTotal: S.M.p.rakTotal, spjfRek: S.M.p.spjfRek }));
-const isianM = (id) => S.M.isian[id] || (S.M.isian[id] = { id, ts: 'rak', rs: 'spjf', cf: '', f: null, v: null, vt: null, s: '', c: '' });
+const isianM = (id, M = S.M) => M.isian[id] || (M.isian[id] = { id, ts: 'rak', rs: 'spjf', cf: '', f: null, v: null, vt: null, s: '', c: '' });
 HAL.isi = {
   judul: (r) => { const b = S.sub.find((x) => x.id === r.id); return b && b.rk ? 'Rekonsiliasi Revisi DPA' : 'Laporan Pekerjaan'; }, menu: () => ({ OPERATOR: 'laporan', KEPALA: 'unit' }[S.saya.peran] || 'subkegiatan'), sempit: true,
   tahan: () => S.M && S.M.kotor && S.r && S.r.h === 'isi' && S.M.b.id === S.r.id,
@@ -112,14 +116,19 @@ const ringkas = () => !kolomSemua() && !pakaiVolume();
 const tombolKolom = () => (pakaiVolume() ? '' : tombol(kolomSemua() ? 'Kolom ringkas' : 'Semua kolom', 'kolomGanti', { i: 'view_column', judul: 'Kolom bobot, volume, dan satuan' }));
 AKSI.kolomGanti = () => { const v = !kolomSemua(); S.kolomSemua = v; try { localStorage.setItem('erfk_kolom', v ? 'semua' : 'ringkas'); } catch (e) { /* mode privat */ } gambarTetap(); };
 const tombolCepat = () => (S.M.baca ? '' : tombol('Isi cepat', 'cepatBuka', { i: 'bolt', k: 'halus tebal', judul: 'Isi realisasi dan fisik belanja rutin sekaligus' }));
-const saranKet = () => { const M = S.M, t = M.h.total, p = (n) => pr(t.pagu ? n / t.pagu * 100 : null); return M.baca || M.ket.trim() || !t.real ? '' : h`<p class="saran-ket">Contoh: <button type="button" class="tautan" data-klik="ketPakai">Realisasi keuangan s.d. ${tglLengkap(S.konteks.posisiSpjf || S.konteks.tanggal)} sebesar ${rps(t.real)} (${p(t.real)}) dan fisik ${pr(t.fisik)}.</button></p>`; };
-AKSI.ketPakai = (e) => { S.M.ket = e.textContent; kotor(); gambarTetap(); };
+/** Kalimat keterangan dari angka laporan. Kalimat yang sama pada keterangan lama dikenali kembali, supaya tanggal dan angkanya tidak tertinggal. */
+const kalimatKet = (t) => { const s = tglLengkap(S.konteks.posisiSpjf || S.konteks.tanggal); return t.real ? `Realisasi keuangan s.d. ${s} sebesar ${rps(t.real)} (${pr(t.pagu ? t.real / t.pagu * 100 : null)}) dan fisik ${pr(t.fisik)}.` : `Belum ada realisasi keuangan s.d. ${s}. Fisik ${pr(t.fisik || 0)}.`; };
+const POLA_KET = /Realisasi keuangan s\.d\. \d{1,2} [A-Za-z]+ \d{4} sebesar Rp\s?[\d.,]+ \([\d.,]+%\) dan fisik [\d.,]+%\.|Belum ada realisasi keuangan s\.d\. \d{1,2} [A-Za-z]+ \d{4}\. Fisik [\d.,]+%\./;
+const ketBaru = (ket, t) => (ket.trim() ? ket.replace(POLA_KET, () => kalimatKet(t)) : kalimatKet(t)), samaKet = (a, b) => a.replace(/\s+/g, ' ') === b.replace(/\s+/g, ' ');
+const isiSaran = () => { const M = S.M, t = M.h.total; if (M.baca) return ''; if (!M.ket.trim()) return t.real ? h`Contoh: <button type="button" class="tautan" data-klik="ketPakai">${kalimatKet(t)}</button>` : ''; return samaKet(ketBaru(M.ket, t), M.ket) ? '' : h`${ik('warning', 'kecil')} Tanggal atau angka pada keterangan ini sudah lama. <button type="button" class="tautan" data-klik="ketPakai">Perbarui menjadi: ${kalimatKet(t)}</button>`; };
+const saranKet = () => h`<p class="saran-ket" id="saran-ket">${isiSaran()}</p>`;
+AKSI.ketPakai = () => { S.M.ket = ketBaru(S.M.ket, S.M.h.total); kotor(); gambarTetap(); };
 /**
- * Hanya mengisi yang pasti atau yang lazim untuk belanja rutin (di luar 5.2, tanpa kontrak); nilai yang sudah diketik tidak ditimpa.
+ * Hanya mengisi yang pasti atau yang lazim untuk belanja rutin (di luar 5.2 dan 5.1.05, tanpa kontrak); nilai yang sudah diketik tidak ditimpa.
  * r: sisa SPJF rekening dibagi ke baris yang masih kosong menurut pagu. f: fisik disamakan dengan persen keuangan. t: target rekening yang belum cocok dibagi ulang dari RAK.
  */
-function rencanaCepat(pakai = { r: 1, f: 1 }) {
-  const H = S.M.h, punya = new Set(S.M.alokasi.map((a) => a.id_rincian)), modal = (x) => x.rek.startsWith('5.2'), o = { r: {}, f: {}, t: [], rekR: 0, rekT: 0 };
+function rencanaCepat(pakai = { r: 1, f: 1 }, M = S.M) {
+  const H = M.h, punya = new Set(M.alokasi.map((a) => a.id_rincian)), o = { r: {}, f: {}, t: [], rekR: 0, rekT: 0 };
   Object.keys(H.rek).forEach((k) => {
     const q = H.rek[k], d = H.daun.filter((x) => x.rek === k); if (q.beda <= 0 || q.n < 2 || q.kontrak || (modal(d[0]) && q.sp !== q.pagu)) return;
     const isi = d.filter((x) => !H.nilai[x.r.id].real && H.nilai[x.r.id].pagu); if (!isi.length || q.beda > isi.reduce((a, x) => a + H.nilai[x.r.id].pagu, 0)) return;
@@ -131,19 +140,69 @@ function rencanaCepat(pakai = { r: 1, f: 1 }) {
 }
 function cepatGambar(p) {
   const o = rencanaCepat(p), nR = Object.keys(o.r).length, nF = Object.keys(o.f).length, nT = S.M.h.daun.filter((x) => o.t.includes(x.r.id) && S.M.h.nilai[x.r.id].ts === 'manual').length;
-  if (!nR && !nF && !o.rekT) { tutupLapis(); return toast('Belanja rutin sudah terisi. Sisanya kontrak atau belanja modal yang perlu Anda isi sendiri.', 'biru'); }
+  if (!nR && !nF && !o.rekT) { tutupLapis(); return toast('Belanja rutin sudah terisi. Sisanya kontrak, belanja modal, atau hibah yang perlu Anda isi sendiri.', 'biru'); }
   const pilih = (k, n, judul, sub) => (n ? h`<li><label class="cek"><input type="checkbox" name="${k}" data-ubah="cepatPilih" ${p[k] ? h`checked` : ''}><span><b>${judul}</b><small>${sub}</small></span></label></li>` : ''), apa = (p.r && nR) || (p.f && nF) || (p.t && o.rekT);
-  lapis(h`<div class="lapis-isi"><p>Hasilnya bisa diperiksa dahulu dan baru tersimpan setelah Simpan RFK.</p><ul class="cepat">${pilih('r', nR, `Realisasi ${nR} rincian`, `Sisa SPJF ${o.rekR} rekening dibagi ke rincian yang masih kosong, menurut pagu.`)}${pilih('f', nF, `Fisik ${nF} rincian`, 'Disamakan dengan persen keuangan. Belanja modal dan rincian berkontrak tidak ikut.')}${pilih('t', o.rekT, `Target ${o.rekT} rekening`, `Dibagi ulang dari RAK menurut pagu.${nT ? ` ${nT} target yang sudah diketik akan diganti.` : ''}`)}</ul></div><footer>${tombol('Batal', 'tutupLapis')}${tombol('Isi sekarang', 'cepatIsi', { k: 'utama', i: 'bolt', mati: !apa })}</footer>`, { judul: 'Isi cepat', lebar: 560 }); S.cepat = p;
+  lapis(h`<div class="lapis-isi"><p>Hasilnya bisa diperiksa dahulu dan baru tersimpan setelah Simpan RFK.</p><ul class="cepat">${pilih('r', nR, `Realisasi ${nR} rincian`, `Sisa SPJF ${o.rekR} rekening dibagi ke rincian yang masih kosong, menurut pagu.`)}${pilih('f', nF, `Fisik ${nF} rincian`, 'Disamakan dengan persen keuangan. Belanja modal, hibah, dan rincian berkontrak tidak ikut.')}${pilih('t', o.rekT, `Target ${o.rekT} rekening`, `Dibagi ulang dari RAK menurut pagu.${nT ? ` ${nT} target yang sudah diketik akan diganti.` : ''}`)}</ul></div><footer>${tombol('Batal', 'tutupLapis')}${tombol('Isi sekarang', 'cepatIsi', { k: 'utama', i: 'bolt', mati: !apa })}</footer>`, { judul: 'Isi cepat', lebar: 560 }); S.cepat = p;
+}
+/** Terapkan rencana di atas pada isian M. Kembalian: banyaknya realisasi dan fisik yang terisi. */
+function terapkanCepat(M, o, p) {
+  let nR = 0, nF = 0;
+  if (p.r) Object.keys(o.r).forEach((id) => { Object.assign(isianM(id, M), { rs: 'manual', r: o.r[id] / 100 }); delete M.salah[id + 'r']; nR++; });
+  if (p.f) Object.keys(o.f).forEach((id) => { Object.assign(isianM(id, M), { f: o.f[id], cf: 'persen' }); delete M.salah[id + 'f']; nF++; });
+  if (p.t) o.t.forEach((id) => { isianM(id, M).ts = 'rak'; delete M.salah[id + 't']; });
+  return [nR, nF];
 }
 AKSI.cepatBuka = () => cepatGambar({ r: true, f: true, t: false });
 UBAH.cepatPilih = (e) => { const n = e.name; cepatGambar({ ...S.cepat, [n]: e.checked }); const i = $(`#lapis [name=${n}]`); if (i) i.focus(); };
 AKSI.cepatIsi = () => {
-  const M = S.M, p = S.cepat, o = rencanaCepat(p), lama = JSON.stringify(M.isian), kotor0 = M.kotor; let nR = 0, nF = 0;
-  if (p.r) Object.keys(o.r).forEach((id) => { Object.assign(isianM(id), { rs: 'manual', r: o.r[id] / 100 }); delete M.salah[id + 'r']; nR++; });
-  if (p.f) Object.keys(o.f).forEach((id) => { Object.assign(isianM(id), { f: o.f[id], cf: 'persen' }); delete M.salah[id + 'f']; nF++; });
-  if (p.t) o.t.forEach((id) => { isianM(id).ts = 'rak'; delete M.salah[id + 't']; });
+  const M = S.M, p = S.cepat, o = rencanaCepat(p), lama = JSON.stringify(M.isian), kotor0 = M.kotor, [nR, nF] = terapkanCepat(M, o, p);
   tutupLapis(); kotor(); gambarTetap(); const s = jumlahBeda('sj');
   toast(`${[p.r && nR ? nR + ' realisasi' : '', p.f && nF ? nF + ' fisik' : '', p.t && o.rekT ? o.rekT + ' rekening target' : ''].filter(Boolean).join(', ')} terisi. ${s ? `Masih ada ${s} rekening yang perlu Anda isi sendiri.` : 'Periksa sebentar, lalu simpan.'}`, 'hijau', ['Urungkan', () => { if (S.M !== M) return; M.isian = JSON.parse(lama); M.kotor = kotor0; if (kotor0) simpanDraf(); else hapusDraf(M.b.id); gambarTetap(); }]);
+};
+
+/* ---------- Isi cepat untuk semua subkegiatan ---------- */
+let CS = null;                                               // { baris: [{ b, M, n, sisa, pilih, st }], lain, t, sibuk }
+/** Belanja modal (5.2) dan hibah barang (5.1.05) berupa pekerjaan: fisiknya tidak bisa ditebak dari keuangan. */
+const modal = (x) => /^5\.(2|1\.05)(\.|$)/.test(x.rek);
+/** Rincian di atas Rp 50 juta tanpa kontrak, di luar belanja pegawai dan perjalanan dinas: biasanya memakai SPK, jadi Operator perlu memastikan. */
+const mungkinSpk = (x, n) => n.pagu > 5e9 && n.real > 0 && !modal(x) && !/^5\.1\.(01|02\.04)(\.|$)/.test(x.rek);
+/** Hitung hasil Isi cepat satu subkegiatan di memori. sisa = alasan laporan ini belum selesai sesudah diisi. */
+function cepatSatu(b, t) {
+  const p = S.paket[b.id], M = { b, p, isian: petaIsian(p.isian), alokasi: p.alokasi, salah: {} }, S0 = Hitung.sen, pakai = { r: 1, f: 1, t }, hit = () => { M.h = Hitung.laporan({ rincian: p.rincian, isian: M.isian, alokasi: M.alokasi, kontrak: S.kontrak, rakRek: p.rakRek, rakTotal: p.rakTotal, spjfRek: p.spjfRek }); };
+  hit(); M.awal = M.h.total; const o = rencanaCepat(pakai, M), [nR, nF] = terapkanCepat(M, o, pakai); hit();
+  const T = M.h.total, N = (x) => M.h.nilai[x.r.id], punya = new Set(M.alokasi.map((a) => a.id_rincian)), dR = ada(p.spjf) ? S0(p.spjf) - T.real : 0, dT = ada(p.rakTotal) ? S0(p.rakTotal) - T.target : 0, sisa = [];
+  if (!ada(p.spjf)) sisa.push('SPJF belum tersedia'); if (dR) sisa.push(`Realisasi ${dR > 0 ? 'kurang' : 'lebih'} ${rps(Math.abs(dR))}`); if (dT) sisa.push(`Target ${dT > 0 ? 'kurang' : 'lebih'} ${rps(Math.abs(dT))}`);
+  const kosongF = M.h.daun.filter((x) => { const n = N(x); return n.pagu && (n.real / n.pagu * 100 - (n.fisik || 0) > 0.01 || (n.fisik === null && modal(x) && !punya.has(x.r.id))); }).length; if (kosongF) sisa.push(`Fisik ${kosongF} rincian perlu Anda isi`);
+  const spk = p.lap ? 0 : M.h.daun.filter((x) => !punya.has(x.r.id) && mungkinSpk(x, N(x))).length;       // sekali tersimpan, pilihan tanpa kontrak sudah dipastikan Operator
+  M.ket = ketBaru(p.lap ? p.lap.ket : '', T); return { b, M, n: [nR, nF, t ? o.rekT : 0], rekT: o.rekT, sisa, spk, pilih: !sisa.length && !spk };
+}
+const calonSemua = () => { const f = S.f.laporan || {}; return daftarTugas().filter((b) => !b.rk && !S.draf[b.id] && (!f.tugas || tugas(b).includes(f.tugas))); };
+AKSI.semuaBuka = async (e) => {
+  const d = calonSemua(); if (!d.length) return toast('Tidak ada yang bisa diisi sekaligus. Buka subkegiatannya satu per satu.', 'biru');
+  await kerjakan(e, async (P) => { const perlu = d.filter((b) => (S.paket[b.id] || {}).tanda !== tandaPaket(b)); for (let i = 0; i < perlu.length; i += 20) { P.ubah(`Mengambil ${Math.min(i + 20, perlu.length)} dari ${perlu.length} subkegiatan`, i / perlu.length * 100); await ambilPaket(perlu.slice(i, i + 20).map((b) => b.id)); } CS = { t: false, id: d.map((b) => b.id) }; semuaHitung(); semuaGambar(); }, '', 'Menyiapkan isi cepat', 'Menghitung isian setiap subkegiatan');
+};
+function semuaHitung() {
+  const semua = CS.id.map((id) => S.sub.find((b) => b.id === id)).filter(Boolean).map((b) => cepatSatu(b, CS.t)); CS.adaT = semua.some((z) => z.rekT); CS.baris = semua.filter((z) => !z.sisa.length || z.n.some(Boolean)).sort((x, y) => (x.sisa.length ? 2 : x.spk ? 1 : 0) - (y.sisa.length ? 2 : y.spk ? 1 : 0)); CS.lain = semua.length - CS.baris.length;
+}
+function semuaGambar() {
+  const C = CS; if (!C) return; const P = C.baris.filter((z) => z.pilih && z.st !== 'ok'), beres = C.baris.filter((z) => !z.sisa.length && !z.spk).length, pastikan = C.baris.filter((z) => !z.sisa.length && z.spk).length, sebagian = C.baris.length - beres - pastikan, sudah = C.baris.some((z) => z.st === 'ok'), isi0 = $('#lapis .lapis-isi'), gulir = isi0 ? isi0.scrollTop : 0, sib = !!C.sibuk;
+  const apa = (z) => [z.n[0] && `${z.n[0]} realisasi`, z.n[1] && `${z.n[1]} fisik`, z.n[2] && `target ${z.n[2]} rekening`].filter(Boolean).join(', ') || 'Sudah lengkap, tinggal disimpan';
+  lapis(h`<div class="lapis-isi" id="semua-isi"><p>Yang diisi hanya belanja rutin: sisa SPJF dibagi menurut pagu, dan fisik disamakan dengan persen keuangan. Kontrak, belanja modal, hibah, dan angka yang sudah diketik tidak diubah.</p>
+  ${C.baris.length ? h`<p class="lencana-grup">${beres ? lencana(`${beres} subkegiatan langsung selesai`, 'hijau', 'check_circle') : ''}${pastikan ? lencana(`${pastikan} perlu dipastikan tanpa SPK`, 'biru', 'info') : ''}${sebagian ? lencana(`${sebagian} terisi sebagian`, 'kuning', 'warning') : ''}${C.lain ? lencana(`${C.lain} perlu diisi sendiri`, 'netral', 'edit_note') : ''}</p>` : ''}
+  ${C.adaT || C.t ? h`<label class="cek"><input type="checkbox" name="t" data-ubah="semuaTarget" ${C.t ? h`checked` : ''} ${sib || sudah ? h`disabled` : ''}><span>Bagi ulang target yang belum sesuai RAK. Target yang sudah diketik pada rekening itu diganti.</span></label>` : ''}
+  ${tabel([{ t: 'Subkegiatan', l: 260, f: (z) => h`<label class="cek"><input type="checkbox" data-ubah="semuaPilih" data-id="${z.b.id}" ${z.pilih ? h`checked` : ''} ${sib || z.st === 'ok' ? h`disabled` : ''}><span><small class="kode">${z.b.k}</small>${z.b.n}</span></label>${z.st === 'ok' ? lencana('Tersimpan', 'hijau', 'check_circle') : z.st ? lencana(z.st, z.st === 'Menyimpan' ? 'biru' : 'merah', z.st === 'Menyimpan' ? 'sync' : 'error') : ''}` }, { t: 'Yang diisi', l: 150, f: apa }, { t: 'Realisasi', k: 'num', f: (z) => h`${rps(z.M.h.total.real)}${z.M.awal.real !== z.M.h.total.real ? h`<small>semula ${rps(z.M.awal.real)}</small>` : ''}` }, { t: 'Fisik', k: 'num', f: (z) => h`${pr(z.M.h.total.fisik)}${pr(z.M.awal.fisik) !== pr(z.M.h.total.fisik) ? h`<small>semula ${pr(z.M.awal.fisik)}</small>` : ''}` }, { t: 'Hasil', l: 190, f: (z) => (z.sisa.length ? h`<div>${lencana('Belum selesai', 'kuning', 'warning')}<small>${z.sisa.join('. ')}.</small></div>` : z.spk ? h`<div>${lencana('Pastikan dahulu', 'biru', 'info')}<small>${z.spk} rincian di atas Rp 50 juta belum memiliki kontrak. Centang bila memang tidak memakai SPK, atau <button type="button" class="tautan" data-klik="ke" data-id="isi/${z.b.id}">buka dan isi kontraknya</button>.</small></div>` : lencana('Selesai', 'hijau', 'check_circle')) }], C.baris, { kartu: 1, nama: 'Hasil isi cepat', kosong: kosong('Tidak ada belanja rutin yang bisa diisi sekaligus.', 'Yang tersisa adalah kontrak, belanja modal, hibah, atau target yang perlu Anda isi sendiri.') })}
+  <p class="redup">Keterangan yang kosong diisi kalimat ringkas berisi angka laporan. Keterangan yang Anda tulis sendiri tidak diubah.</p></div><footer>${tombol(sudah && !P.length ? 'Tutup' : 'Batal', 'tutupLapis', { mati: sib })}${sudah && !P.length ? (daftarTugas().length ? tombol(`Lanjutkan yang lain (${daftarTugas().length})`, 'tugasMulai', { k: 'utama', i: 'arrow_forward' }) : '') : tombol(sib ? 'Menyimpan' : P.length ? `Simpan ${P.length} laporan` : 'Simpan', 'semuaSimpan', { k: 'utama', i: 'save', mati: sib || !P.length })}</footer>`, { judul: 'Isi cepat semua subkegiatan', drawer: true, lebar: 1080, tutup: () => { CS = null; } }); $('#lapis .lapis-isi').scrollTop = gulir;
+}
+UBAH.semuaPilih = (e) => { const z = CS.baris.find((q) => q.b.id === e.dataset.id); z.pilih = e.checked; semuaGambar(); const i = $(`#semua-isi [data-id="${z.b.id}"]`); if (i) i.focus({ preventScroll: true }); };
+UBAH.semuaTarget = (e) => { CS.t = e.checked; semuaHitung(); semuaGambar(); const i = $('#semua-isi [name=t]'); if (i) i.focus({ preventScroll: true }); };
+/** Kirim isian banyak subkegiatan satu per satu. Setiap baris mempunyai ID operasi sendiri, jadi aman diulang. */
+AKSI.semuaSimpan = async () => {
+  const C = CS; if (!C || C.sibuk) return; const daftar = C.baris.filter((z) => z.pilih && z.st !== 'ok'); C.sibuk = true; let n = 0; const P = proses('Menyimpan laporan', '', 0), segar = () => { if (CS === C) semuaGambar(); };
+  for (const z of daftar) {
+    const id = z.b.id, { p, h: H, isian, alokasi, ket } = z.M, op = z.op = z.op || uid(); if (S.simpan[id]) { z.st = 'Sedang disimpan dari formulir'; continue; } P.ubah(`${daftar.indexOf(z) + 1} dari ${daftar.length}: ${z.b.n}`, daftar.indexOf(z) / daftar.length * 100); z.st = 'Menyimpan'; S.simpan[id] = op; segar();
+    try { const r = await api('laporan.simpan', { id_sub: id, versi: p.lap ? p.lap.versi : 0, id_dpa: p.dpa.id, keterangan: ket, isian: Object.values(isian).filter((i) => H.daun.some((x) => x.r.id === i.id)).map((i) => ({ ...i, cf: H.nilai[i.id].cf })), alokasi, kontrak: [] }, { op }); delete S.simpan[id]; terimaHasil(r); if (S.M && S.M.b.id === id) S.M = null; z.b = r.baris; z.st = 'ok'; n++; } catch (e) { delete S.simpan[id]; if (e.kode === 'SESI') return P.buang(); z.st = e.kode === 'VERSI' ? 'Data berubah, buka ulang Isi cepat' : e.message; }
+  }
+  C.sibuk = false; if (n === daftar.length) P.selesai(`${n} laporan tersimpan`); else { P.buang(); toast(`${n} dari ${daftar.length} laporan tersimpan. Lihat keterangan pada baris yang gagal.`, 'galat'); } gambarUlang(); segar();
 };
 
 /* Pembanding per rekening: target terhadap RAK ('rk') dan realisasi terhadap SPJF ('sj'), dengan aturan yang sama. */
@@ -215,7 +274,7 @@ function tabelIsi() {
 /** Perbarui hanya angka yang berubah; kursor dan isian tidak tersentuh. */
 function hitungUlang() {
   hitungM(); $$('#isi [data-c]').forEach((e) => { const [id, k] = e.dataset.c.split(':'), x = S.M.h.urut.find((y) => y.r.id === id); if (!x) return; const v = selHitung(x)[k], t = sisip(v); if (e._t !== t) { e.innerHTML = t; e._t = t; } });
-  $('#strip-angka').innerHTML = sisip(htmlStrip()); const tb = $('#tb-beda'); if (tb) tb.innerHTML = sisip(tombolBeda()); kakiUlang();
+  $('#strip-angka').innerHTML = sisip(htmlStrip()); const tb = $('#tb-beda'); if (tb) tb.innerHTML = sisip(tombolBeda()); const sk = $('#saran-ket'); if (sk) sk.innerHTML = sisip(isiSaran()); kakiUlang();
 }
 function kakiUlang() { const k = $('#kaki-isi'); if (k && S.M) k.innerHTML = htmlKaki(); }
 function kotor() { S.M.kotor = true; S.M.op = null; simpanDraf(); }
@@ -327,6 +386,7 @@ function periksa() {
   r = d.filter((x) => N(x).pagu && N(x).real / N(x).pagu * 100 - (N(x).fisik || 0) > 0.01); h1.push({ t: 'Fisik di bawah keuangan', n: r.length, ids: r, p: r.length ? `${r.length} rincian memiliki fisik lebih rendah dari keuangan.` : 'Fisik tidak di bawah keuangan.' });
   r = d.filter((x) => N(x).cf === 'volume' && (!(N(x).vt > 0) || !ada((M.isian[x.r.id] || {}).v) || !((M.isian[x.r.id] || {}).s || x.r.satuan))); h1.push({ t: 'Volume dan satuan', n: r.length, ids: r, p: r.length ? 'Lengkapi volume target, realisasi, dan satuan.' : 'Volume dan satuan lengkap.' });
   const K = kontrakM(); r = d.filter((x) => M.alokasi.some((a) => a.id_rincian === x.r.id && (!K[a.id_kontrak] || ['nonaktif', 'batal'].includes(K[a.id_kontrak].status))) || (N(x).kontrak && N(x).bayar > N(x).kontrak) || N(x).kontrak > N(x).pagu); h1.push({ t: 'Dasar kontrak', n: r.length, ids: r, p: r.length ? 'Periksa kontrak yang tidak dihitung, realisasi di atas nilai kontrak, atau nilai kontrak di atas pagu.' : 'Nilai kontrak dan realisasinya wajar.' });
+  r = d.filter((x) => M.alokasi.some((a) => a.id_rincian === x.r.id && kontrakLewat(a, K))); h1.push({ t: 'Masa kontrak', n: r.length, ids: r, p: r.length ? `${r.length} rincian memiliki kontrak yang masa pelaksanaannya sudah lewat, tetapi fisiknya belum 100%. Perbarui fisiknya, atau tanggal selesainya bila ada perpanjangan.` : 'Tidak ada kontrak yang lewat masa pelaksanaan.' });
   return h1;
 }
 AKSI.periksa = () => bukaPeriksa();

@@ -171,3 +171,10 @@ main.muncul{animation:muncul .2s ease-out}@keyframes muncul{from{opacity:.25}}
 @media (min-width:821px){body:has(.masuk-sisi) #proses{left:79.6%}}
 @media (min-width:821px){.masuk-merek p{display:none}}
 @media (max-width:820px) and (min-width:560px) and (min-height:900px){.masuk{grid-template-rows:52dvh auto}}
+/* ---------- 2.1.0: kapasitas penyimpanan, versi baru, isi cepat semua ---------- */
+.cakupan{padding:9px 0}.cakupan.pad{padding:14px 18px}.cakupan>p{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 16px;margin:0 0 7px}.cakupan>p .ik{flex:none}.cakupan .ujung{font-weight:600;font-variant-numeric:tabular-nums}
+#versi-baru{position:fixed;left:18px;bottom:78px;z-index:49;display:flex;align-items:center;gap:14px;max-width:calc(100vw - 36px);background:var(--navy);color:#fff;border-left:5px solid var(--kuning);border-radius:10px;padding:12px 16px;box-shadow:0 8px 28px rgb(10 24 44/.35)}#versi-baru small{display:block;color:#d5deea;margin-top:2px}#versi-baru>.ik{flex:none;width:24px;height:24px}#versi-baru>div:last-child{display:flex;gap:8px;flex:none}
+#semua-isi>*+*{margin-top:12px}#semua-isi .cek{align-items:flex-start}#semua-isi td small,#semua-isi th small{display:block;color:var(--redup)}#semua-isi .lencana+small{margin-top:4px}.saran-ket:empty{display:none}
+@media (max-width:820px){#versi-baru{left:12px;right:12px;bottom:20px;flex-wrap:wrap}body.kaki #versi-baru{bottom:162px}#versi-baru>div:nth-child(2){flex:1 1 0;min-width:0}#versi-baru>div:last-child{width:100%}#versi-baru .btn{flex:1}}
+@media print{#versi-baru{display:none}}
+@media (min-width:1401px) and (max-width:1560px){.d-pagu .d-kecil .kotak-angka{padding-inline:9px}.d-pagu .d-kecil .kotak-angka strong{font-size:14px;white-space:nowrap}}

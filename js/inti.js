@@ -3,7 +3,7 @@
 const S = { token: '', saya: null, konteks: {}, unit: [], sub: [], arsip: [], paket: {}, kontrak: {}, admin: null, versi: '', f: {}, simpan: {} };
 const HAL = {}, AKSI = {}, UBAH = {};                       // halaman, penangan klik, penangan input
 const BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'], BLN = BULAN.map((b) => (b === 'Agustus' ? 'Agu' : b.slice(0, 3)));
-const VERSI_TAMPILAN = '2.0.9';                              // versi berkas di GitHub Pages, tampil di Sistem > Status
+const VERSI_TAMPILAN = '2.1.0';                              // versi berkas di GitHub Pages, tampil di Sistem > Status
 const PERAN = { ADMIN: 'Administrator', SUBADMIN: 'Subadmin Keuangan', OPERATOR: 'Operator', KEPALA: 'Kepala Bidang/UPT', PIMPINAN: 'Pimpinan', TV: 'TV Mode' };
 const $ = (q, a) => (a || document).querySelector(q), $$ = (q, a) => [...(a || document).querySelectorAll(q)];
 
@@ -33,6 +33,8 @@ function angka(t) {
 }
 const inisial = (n) => n.replace(/\b(ir|h|hj|dr|drs)\.\s*/gi, '').split(',')[0].split(/\s+/).slice(0, 2).map((x) => x[0]).join('').toUpperCase();
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join(''));
+/** Benar bila versi a sama dengan atau lebih baru dari b. Dibandingkan per angka: 2.0.10 lebih baru dari 2.0.9. */
+const versiMin = (a, b) => { const x = String(a || '0').split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return true; };
 const jeda = (ms) => new Promise((r) => setTimeout(r, ms));
 const tunda = (f, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => f(...a), ms); }; };
 const unitNama = (id) => (S.unit.find((u) => u.id === id) || { n: id }).n, unitSingkat = (id) => (S.unit.find((u) => u.id === id) || { s: id }).s;
@@ -83,7 +85,7 @@ function segarkan(o = {}) {
   return (sedangMuat = (async () => {
     try {
       const d = await api('data.boot', { versi: o.paksa ? '' : S.versi });
-      if (!d.sama) { const menunggu = S.sub.filter((b) => S.simpan[b.id]); terapkan(d); menunggu.forEach((l) => { const i = S.sub.findIndex((b) => b.id === l.id); if (i >= 0) S.sub[i].lp = l.lp; }); simpanLokal(); if (!o.diam) gambarUlang(); } S.waktu = Date.now(); prasiap(); return !d.sama;
+      if (!d.sama) { const menunggu = S.sub.filter((b) => S.simpan[b.id]); terapkan(d); menunggu.forEach((l) => { const i = S.sub.findIndex((b) => b.id === l.id); if (i >= 0) S.sub[i].lp = l.lp; }); simpanLokal(); if (!o.diam) gambarUlang(); } S.waktu = Date.now(); prasiap(); cekVersi(); return !d.sama;
     } catch (e) { if (e.kode === 'GANTI_SANDI') tampilGanti(); else if (e.kode !== 'SESI' && !o.latar) toast(e.message, 'galat'); if (o.lempar) throw e; } finally { sedangMuat = null; document.body.classList.remove('menyegarkan'); }
   })());
 }
@@ -146,6 +148,23 @@ function halaman(n, hal, per, aksi) {
 }
 const tabs = (daftar, aktif, aksi) => h`<div class="tabs" role="tablist">${daftar.map(([k, t]) => h`<button type="button" role="tab" aria-selected="${k === aktif}" data-klik="${aksi}" data-id="${k}">${t}</button>`)}</div>`;
 const batang = (p) => h`<div class="batang" role="progressbar" aria-valuenow="${Math.round(p || 0)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${Math.min(100, Math.max(0, p || 0))}%"></i></div>`;
+
+/* ---------- Pemberitahuan versi baru ---------- */
+/** Halaman yang lama terbuka bisa tertinggal dari berkas di server. Nomor versi pada index.html dibandingkan dengan versi yang sedang berjalan. */
+let versiBaru = '', versiCek = 0;
+async function cekVersi() {
+  if (window.DEMO_KIRIM || versiBaru || Date.now() - versiCek < 600000) return; versiCek = Date.now();
+  try { const r = await fetch(location.pathname, { cache: 'no-store' }), v = r.ok && (/inti\.js\?v=([\d.]+)/.exec(await r.text()) || [])[1]; if (v && !versiMin(VERSI_TAMPILAN, v)) { versiBaru = v; barVersi(); } } catch (e) { /* luring */ }
+}
+function barVersi() {
+  if (!versiBaru || $('#versi-baru')) return; const e = document.createElement('div'); e.id = 'versi-baru'; e.setAttribute('role', 'status');
+  e.innerHTML = h`${ik('refresh')}<div><b>Versi baru E-RFK tersedia</b><small>Muat ulang untuk memakai versi ${versiBaru}. Isian yang belum disimpan tetap ada.</small></div><div>${tombol('Nanti', 'versiNanti')}${tombol('Muat ulang', 'versiMuat', { k: 'kuning' })}</div>`; document.body.append(e);
+}
+AKSI.versiNanti = () => { $('#versi-baru').remove(); setTimeout(barVersi, 1800000); };
+AKSI.versiMuat = async () => {
+  if (Object.keys(S.simpan).length || document.body.classList.contains('berproses')) return toast('Tunggu sampai proses yang berjalan selesai.', 'biru');
+  if (S.M && S.M.kotor) { simpanDraf(true); await tulisDraf(); } S.muatUlang = true; try { await fetch(location.pathname, { cache: 'reload' }); } catch (e) { /* tetap dimuat ulang */ } location.reload();
+};
 
 /* ---------- Tanda proses ---------- */
 /** Penanda besar di dalam halaman selama isinya sedang diambil. */
@@ -231,11 +250,12 @@ function pemberitahuan() {
   if ((n = jml((b) => b.kc === 'pagu'))) d.push(['lock', n + ' subkegiatan terkunci karena DPA baru belum terbit.', tuju, 'terkunci']);
   if ((n = jml((b) => Hitung.selisih(b)))) d.push(['error', n + ' subkegiatan memiliki realisasi yang berbeda dari SPJF.', tuju, 'selisih']);
   if ((n = jml((b) => Hitung.selisihTarget(b, k.bulan)))) d.push(['error', n + ' subkegiatan memiliki target yang berbeda dari RAK.', tuju, 'target_beda']);
+  if ((n = jml(lewatMasa))) d.push(['warning', n + ' subkegiatan memiliki kontrak yang lewat masa pelaksanaan, tetapi fisiknya belum 100%.', p === 'OPERATOR' ? tuju : '', 'masa']);
   if ((n = jml((b) => !b.lp && !b.kc))) d.push(['edit_note', n + ' subkegiatan belum memiliki laporan.', tuju, 'menunggu']);
   return d;
 }
 AKSI.lonceng = () => { const d = pemberitahuan(); lapis(h`<div class="lapis-isi">${d.length ? h`<ul class="daftar-pemberitahuan">${d.map((x) => h`<li>${ik(x[0])}<span>${x[1]}</span>${x[2] ? tombol('Lihat', 'lihatPemberitahuan', { id: x[2] + '|' + (x[3] || '') }) : ''}</li>`)}</ul>` : kosong('Tidak ada pemberitahuan.')}</div>`, { judul: 'Pemberitahuan', drawer: true, lebar: 420 }); };
-AKSI.lihatPemberitahuan = (e) => { const [t, f] = e.dataset.id.split('|'); const saring = ['selisih', 'target_beda'].includes(f); S.f.laporan = { st: saring ? '' : f, tanda: saring ? f : '' }; S.f.sub = { tanda: f === 'selisih' ? 'tidak_selaras' : ['rekonsiliasi', 'target_beda'].includes(f) ? f : f === 'menunggu' ? 'tanpa_keterangan' : '' }; tutupLapis(); ke(t); };
+AKSI.lihatPemberitahuan = (e) => { const [t, f] = e.dataset.id.split('|'); const saring = ['selisih', 'target_beda', 'masa'].includes(f); S.f.laporan = { st: saring ? '' : f, tanda: saring ? f : '' }; S.f.sub = { tanda: f === 'selisih' ? 'tidak_selaras' : ['rekonsiliasi', 'target_beda'].includes(f) ? f : f === 'menunggu' ? 'tanpa_keterangan' : '' }; tutupLapis(); ke(t); };
 let halKini = '';
 function gambar() {
   if (!S.saya) return; const r = rute(), H = HAL[r.h]; S.r = r; document.body.classList.remove('menu-buka');

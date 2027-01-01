@@ -26,7 +26,8 @@ function tampilMasuk(pesan) {
   $('#app').innerHTML = kerangkaMasuk(h`<div id="pesan-masuk" role="alert">${pesan ? banner('biru', 'info', pesan) : ''}</div><form data-kirim="masuk">${medan('Nama pengguna', isian('username', '', { wajib: 1, auto: 'username' }), { n: 'username' })}${sandiIsian('sandi', 'Kata sandi', 'current-password')}${tombol('Masuk', '', { kirim: 1, k: 'utama penuh' })}</form>${window.DEMO_AKUN ? h`<div class="demo-akun"><p>Mode demo: pilih peran untuk mencoba.</p>${window.DEMO_AKUN.map((a) => tombol(a[1], 'demoMasuk', { id: a[0] }))}</div>` : ''}`);
   if (!window.DEMO_AKUN) $('[name=username]').focus();
 }
-const perangkat = () => { const u = navigator.userAgent; return (/(Edg|Chrome|Firefox|Safari)/.exec(u) || ['Peramban'])[0].replace('Edg', 'Edge') + ' · ' + (/(Windows|Android|iPhone|iPad|Mac|Linux)/.exec(u) || ['Lainnya'])[0]; };
+/** Nama peramban dan perangkat. Edge, Opera, dan Samsung juga menulis "Chrome", jadi yang khusus diperiksa lebih dahulu. */
+const perangkat = () => { const u = navigator.userAgent, cari = (d) => (d.find((x) => x[0].test(u)) || [])[1]; return (cari([[/Edg(A|iOS)?\//, 'Edge'], [/OPR\//, 'Opera'], [/SamsungBrowser/, 'Samsung Internet'], [/Firefox|FxiOS/, 'Firefox'], [/Chrome|CriOS/, 'Chrome'], [/Safari/, 'Safari']]) || 'Peramban') + ' · ' + (cari([[/iPhone/, 'iPhone'], [/iPad/, 'iPad'], [/Android/, 'Android'], [/Windows/, 'Windows'], [/Macintosh/, 'Mac'], [/Linux/, 'Linux']]) || 'Lainnya'); };
 async function masuk(d) { const r = await api('auth.masuk', { ...d, perangkat: perangkat() }); simpanToken(r.token); S.saya = r.saya; if (r.saya.wajibGanti) return tampilGanti(false, d.sandi); await mulaiSesi(); }
 AKSI.masuk = (f) => { const d = formData(f); kerjakanMasuk(f, d); };
 AKSI.demoMasuk = (e) => kerjakanMasuk(e, { username: e.dataset.id, sandi: window.DEMO_SANDI, pindah: true });
@@ -57,7 +58,7 @@ AKSI.cobaLagi = mulaiSesi;
 function jaga() { clearInterval(S.jam); S.jam = setInterval(() => { if (!document.hidden && navigator.onLine) segarkan({ latar: true }); }, S.saya.peran === 'TV' ? 120000 : 180000); }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && S.saya && Date.now() - (S.waktu || 0) > 60000) segarkan({ latar: true }); });
 window.addEventListener('hashchange', async () => { if (!S.saya) return; const M = S.M; if (M && M.kotor && S.r && S.r.h === 'isi' && rute().id !== M.b.id) simpanDraf(true); gambar(); });
-window.addEventListener('beforeunload', (e) => { if ((S.M && S.M.kotor) || Object.keys(S.simpan).length || (S.f.dpa && S.f.dpa.kemajuan) || (S.f.impor && S.f.impor.proses)) { e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('beforeunload', (e) => { if (S.muatUlang) return; if ((S.M && S.M.kotor) || Object.keys(S.simpan).length || (S.f.dpa && S.f.dpa.kemajuan) || (S.f.impor && S.f.impor.proses)) { e.preventDefault(); e.returnValue = ''; } });
 window.addEventListener('offline', () => toast('Koneksi terputus. Data terakhir tetap dapat dibaca.', 'biru')); window.addEventListener('online', () => S.saya && segarkan({ latar: true }));
 (async () => {
   S.token = bacaToken(); if (!S.token) { await IDB.hapus('boot'); await IDB.hapus('paket'); return tampilMasuk(); }

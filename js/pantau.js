@@ -84,7 +84,7 @@ AKSI.subRinci = async (e) => {
 /* ---------- Dashboard Pimpinan ---------- */
 const kpi = (l, v, s, k) => h`<div class="kartu garis kpi-kecil"><p>${l}</p><strong>${v}</strong>${s ? h`<small class="${k || ''}">${s}</small>` : ''}</div>`;
 /** Pimpinan baru dapat membaca rincian mulai Apps Script 2.0.4. */
-const tombolRfk = () => (S.saya.peran === 'PIMPINAN' && !(S.konteks.app >= '2.0.4') ? '' : tombol('Unduh RFK', 'rfkDetail', { i: 'download' }));
+const tombolRfk = () => (S.saya.peran === 'PIMPINAN' && !versiMin(S.konteks.app, '2.0.4') ? '' : tombol('Unduh RFK', 'rfkDetail', { i: 'download' }));
 const dua = (id) => { const t = tren(id); return h`<div class="grid dua">${kartu('', grafikGaris('Keuangan: target dan realisasi per bulan', t.tk, t.rk, { k: 'uang' }))}${kartu('', grafikGaris('Fisik: target dan realisasi per bulan', t.tk, t.rf, { k: 'fisik' }))}</div>`; };
 const NAMA_DINAS = 'Dinas Pekerjaan Umum, Penataan Ruang, Perumahan, Kawasan Permukiman dan Pertanahan Provinsi Riau';
 /** Hiasan jembatan pada kepala Dashboard Pimpinan. */
