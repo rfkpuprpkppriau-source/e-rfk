@@ -3,7 +3,7 @@
 const S = { token: '', saya: null, konteks: {}, unit: [], sub: [], arsip: [], paket: {}, kontrak: {}, admin: null, versi: '', f: {}, simpan: {} };
 const HAL = {}, AKSI = {}, UBAH = {};                       // halaman, penangan klik, penangan input
 const BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'], BLN = BULAN.map((b) => (b === 'Agustus' ? 'Agu' : b.slice(0, 3)));
-const VERSI_TAMPILAN = '2.1.5';                              // versi berkas di GitHub Pages, tampil di Sistem > Status
+const VERSI_TAMPILAN = '2.1.6';                              // versi berkas di GitHub Pages, tampil di Sistem > Status
 const PERAN = { ADMIN: 'Administrator', SUBADMIN: 'Subadmin Keuangan', OPERATOR: 'Operator', KEPALA: 'Kepala Bidang/UPT', PIMPINAN: 'Pimpinan', TV: 'TV Mode' };
 const $ = (q, a) => (a || document).querySelector(q), $$ = (q, a) => [...(a || document).querySelectorAll(q)];
 
@@ -227,19 +227,21 @@ const MENU = {
   KEPALA: [['unit', 'Dashboard Unit', 'dashboard'], ['rekap', 'Rekap', 'description']],
   PIMPINAN: [['pimpinan', 'Dashboard Pimpinan', 'monitoring'], ['rekap', 'Rekap', 'description'], ['tv', 'TV Mode', 'tv']], TV: [['tv', 'TV Mode', 'tv']]
 };
+/** Kelompok menu samping. Menu yang tidak dimiliki peran dilewati. */
+const MENU_GRUP = [['Menu utama', ['ringkasan', 'pimpinan', 'laporan', 'unit', 'tv']], ['Pelaporan', ['subkegiatan', 'rekap', 'ekspor']], ['Data anggaran', ['tahun', 'dpa', 'impor', 'blud']], ['Pengaturan', ['sistem']]];
 const menuSaya = () => MENU[S.saya.peran].filter((m) => (m[0] !== 'blud' || S.saya.peran !== 'OPERATOR' || S.unit.some((u) => u.b)) && (m[0] !== 'impor' || S.saya.hakImpor));
 const rute = () => { const p = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent), m = menuSaya(), bebas = { isi: ['OPERATOR', 'KEPALA', 'ADMIN', 'SUBADMIN'], unitrinci: ['PIMPINAN', 'ADMIN', 'SUBADMIN'], tv: ['ADMIN', 'SUBADMIN'] }; return m.some((x) => x[0] === p[0]) || (bebas[p[0]] || []).includes(S.saya.peran) ? { h: p[0], id: p[1] || '' } : { h: m[0][0], id: '' }; };
 const ke = (x) => { if (location.hash === '#/' + x) gambar(); else location.hash = '#/' + x; };
 AKSI.ke = (e) => ke(e.dataset.id);
 function konteksStrip() {
   const k = S.konteks; if (!k.tahun) return h`<div class="konteks"><p>Belum ada tahun anggaran aktif.</p></div>`;
-  return h`<div class="konteks"><dl><div><dt>Tahun</dt><dd>${k.tahun}</dd></div><div><dt>Revisi:</dt><dd>${k.revisi.label}</dd></div><div><dt>Bulan RAK:</dt><dd>${k.bulan ? BULAN[k.bulan - 1] : 'Rp 0,00'}</dd></div><div><dt>Posisi SPJF:</dt><dd>${k.posisiSpjf ? tgl(k.posisiSpjf) : 'Belum diimpor'}</dd></div></dl><button type="button" class="btn" data-klik="muatUlang">${ik('refresh')}Muat ulang</button></div>`;
+  return h`<div class="konteks"><dl><div><dt>Tahun</dt><dd>${k.tahun}</dd></div><div><dt>Revisi:</dt><dd>${k.revisi.label}</dd></div><div><dt>Bulan RAK:</dt><dd>${k.bulan ? BULAN[k.bulan - 1] : 'Rp 0,00'}</dd></div><div><dt>Posisi SPJF:</dt><dd>${k.posisiSpjf ? tgl(k.posisiSpjf) : 'Belum diimpor'}</dd></div></dl></div>`;
 }
 AKSI.muatUlang = (e) => kerjakan(e, () => segarkan({ paksa: true, lempar: true }), 'Data terbaru sudah dimuat', 'Memuat data terbaru', 'Pagu, RAK, SPJF, dan laporan');
 function kerangka() {
   const m = menuSaya(), s = S.saya, u = s.peran === 'PIMPINAN' || s.semua ? 'Dinas PUPRPKPP Prov. Riau' : s.unit.map(unitSingkat).join(', ');
-  $('#app').innerHTML = h`<a class="lompat" href="#isi" data-klik="lompat">Lompat ke isi</a><div class="kerangka"><aside class="samping" id="samping"><div class="merek"><span>${ik('account_balance')}</span><div><b>E-RFK</b><small>Dinas PUPRPKPP Prov. Riau</small></div><button type="button" class="ikon-btn hp" data-klik="menuTutup" aria-label="Tutup menu">${ik('close')}</button></div><p class="menu-judul">Menu ${PERAN[s.peran]}</p><nav aria-label="Menu utama">${m.map((x) => h`<a href="#/${x[0]}" data-menu="${x[0]}" title="${x[1]}">${ik(x[2])}<span>${x[1]}</span></a>`)}</nav><button type="button" class="keluar" data-klik="keluar" title="Keluar">${ik('logout')}<span>Keluar</span></button></aside><div class="tirai-menu" data-klik="menuTutup"></div>
-  <div class="utama-kolom"><header class="atas"><button type="button" class="ikon-btn hp" data-klik="menuBuka" aria-label="Buka menu">${ik('menu')}</button><h1 id="judul"></h1><div class="atas-kanan"><button type="button" class="ikon-btn" data-klik="lonceng" aria-label="Pemberitahuan" id="lonceng">${ik('notifications')}</button><div class="orang"><b>${s.nama}</b><small>${PERAN[s.peran]}${u ? ' · ' + u : ''}</small></div><button type="button" class="avatar" data-klik="akun" aria-label="Akun ${s.nama}">${inisial(s.nama)}</button></div></header><div id="strip"></div><main id="isi" tabindex="-1"></main></div></div>`;
+  $('#app').innerHTML = h`<a class="lompat" href="#isi" data-klik="lompat">Lompat ke isi</a><div class="kerangka"><aside class="samping" id="samping"><div class="merek"><span>${ik('account_balance')}</span><div><b>E-RFK</b><small>Dinas PUPRPKPP Prov. Riau</small></div><button type="button" class="ikon-btn hp" data-klik="menuTutup" aria-label="Tutup menu">${ik('close')}</button></div><nav aria-label="Menu ${PERAN[s.peran]}">${MENU_GRUP.map(([g, d]) => [g, m.filter((x) => d.includes(x[0]))]).filter((g) => g[1].length).map(([g, d]) => h`<div class="menu-grup" role="group" aria-label="${g}"><p aria-hidden="true">${g}</p>${d.map((x) => h`<a href="#/${x[0]}" data-menu="${x[0]}" title="${x[1]}">${ik(x[2])}<span>${x[1]}</span></a>`)}</div>`)}</nav><button type="button" class="keluar" data-klik="keluar" title="Keluar">${ik('logout')}<span>Keluar</span></button></aside><div class="tirai-menu" data-klik="menuTutup"></div>
+  <div class="utama-kolom"><header class="atas"><div class="atas-baris"><button type="button" class="ikon-btn hp" data-klik="menuBuka" aria-label="Buka menu">${ik('menu')}</button><h1 id="judul"></h1><div class="atas-kanan">${tombol('Muat ulang', 'muatUlang', { i: 'refresh', k: 'segar' })}<button type="button" class="ikon-btn" data-klik="lonceng" aria-label="Pemberitahuan" id="lonceng">${ik('notifications')}</button><div class="orang"><b>${s.nama}</b><small>${PERAN[s.peran]}${u ? ' · ' + u : ''}</small></div><button type="button" class="avatar" data-klik="akun" aria-label="Akun ${s.nama}">${inisial(s.nama)}</button></div></div><div id="strip"></div></header><main id="isi" tabindex="-1"></main></div></div>`;
 }
 AKSI.lompat = (e, ev) => { ev.preventDefault(); $('#isi').focus(); };
 AKSI.menuBuka = () => document.body.classList.add('menu-buka'); AKSI.menuTutup = () => document.body.classList.remove('menu-buka');
@@ -269,7 +271,7 @@ function gambar() {
   const baru = halKini !== r.h + '|' + r.id; halKini = r.h + '|' + r.id;
   document.body.classList.toggle('sempit', !!H.sempit); document.body.classList.toggle('kaki', r.h === 'isi'); /* daftar dan formulir tetap satu layar penuh */ if (baru && (S.penuh || S.panel)) { const p = r.h !== 'isi' && ['laporan', 'unit', 'subkegiatan'].includes(r.h) ? r.h : ''; S.penuh = r.h === 'isi'; S.panel = p; if (!S.penuh && !p) layarPenuh(false); } document.body.classList.toggle('perbesar', !!S.penuh && r.h === 'isi'); document.body.classList.toggle('panel-penuh', !!S.panel); $('#judul').textContent = H.judul(r); document.title = H.judul(r) + ' · E-RFK';
   $$('[data-menu]').forEach((a) => { const x = a.dataset.menu === (H.menu ? H.menu(r) : r.h); a.classList.toggle('aktif', x); x ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); });
-  $('#strip').innerHTML = H.tanpaStrip ? '' : konteksStrip(); $('#lonceng').classList.toggle('ada', pemberitahuan().length > 0);
+  $('#strip').innerHTML = H.tanpaStrip ? '' : konteksStrip(); $('.segar').hidden = !!H.tanpaStrip; $('#lonceng').classList.toggle('ada', pemberitahuan().length > 0);
   if (baru) tutupLapis(); isiHalaman(H.isi(r)); if (baru) { window.scrollTo(0, 0); const m = $('#isi'); m.classList.remove('muncul'); void m.offsetWidth; m.classList.add('muncul'); } if (H.siap) H.siap(r);
 }
 /** Ganti isi tanpa kehilangan fokus, posisi kursor, atau posisi gulir tabel. */
